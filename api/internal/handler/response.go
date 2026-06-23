@@ -37,6 +37,10 @@ func statusFor(err error) int {
 		return http.StatusGone
 	case errors.Is(err, domain.ErrInvalidURL):
 		return http.StatusUnprocessableEntity
+	case errors.Is(err, domain.ErrSlugLengthTooShort):
+		return http.StatusUnprocessableEntity
+	case errors.Is(err, domain.ErrSlugLengthTooLong):
+		return http.StatusUnprocessableEntity
 	default:
 		return http.StatusInternalServerError
 	}
@@ -52,6 +56,10 @@ func errorCode(err error) string {
 		return "url_expired"
 	case errors.Is(err, domain.ErrInvalidURL):
 		return "invalid_url"
+	case errors.Is(err, domain.ErrSlugLengthTooShort):
+		return "slug_length_too_short"
+	case errors.Is(err, domain.ErrSlugLengthTooLong):
+		return "slug_length_too_long"
 	default:
 		return "internal_error"
 	}

@@ -13,6 +13,7 @@ export interface URLRecord {
 export interface LengthenRequest {
   url: string
   custom_slug?: string
+  slug_length?: number
 }
 
 export async function lengthenURL(req: LengthenRequest): Promise<URLRecord> {

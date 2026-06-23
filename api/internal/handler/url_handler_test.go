@@ -14,15 +14,15 @@ import (
 )
 
 type mockURLService struct {
-	shortenFn func(ctx context.Context, originalURL, customSlug string) (*domain.URL, error)
+	shortenFn func(ctx context.Context, originalURL, customSlug string, slugLength int) (*domain.URL, error)
 	getFn     func(ctx context.Context, slug string) (*domain.URL, error)
 	resolveFn func(ctx context.Context, slug string) (*domain.URL, error)
 	deleteFn  func(ctx context.Context, slug string) error
 }
 
-func (m *mockURLService) Shorten(ctx context.Context, originalURL, customSlug string) (*domain.URL, error) {
+func (m *mockURLService) Shorten(ctx context.Context, originalURL, customSlug string, slugLength int) (*domain.URL, error) {
 	if m.shortenFn != nil {
-		return m.shortenFn(ctx, originalURL, customSlug)
+		return m.shortenFn(ctx, originalURL, customSlug, slugLength)
 	}
 	return nil, nil
 }
@@ -59,7 +59,7 @@ func newTestRouter(svc domain.URLService) http.Handler {
 
 func TestShortenURL_201(t *testing.T) {
 	svc := &mockURLService{
-		shortenFn: func(ctx context.Context, originalURL, customSlug string) (*domain.URL, error) {
+		shortenFn: func(ctx context.Context, originalURL, customSlug string, slugLength int) (*domain.URL, error) {
 			return &domain.URL{Slug: "abc123", OriginalURL: originalURL}, nil
 		},
 	}
@@ -98,7 +98,7 @@ func TestShortenURL_422_MissingBody(t *testing.T) {
 
 func TestShortenURL_422_InvalidURL(t *testing.T) {
 	svc := &mockURLService{
-		shortenFn: func(ctx context.Context, originalURL, customSlug string) (*domain.URL, error) {
+		shortenFn: func(ctx context.Context, originalURL, customSlug string, slugLength int) (*domain.URL, error) {
 			return nil, domain.ErrInvalidURL
 		},
 	}
@@ -124,7 +124,7 @@ func TestShortenURL_422_InvalidURL(t *testing.T) {
 
 func TestShortenURL_409_SlugConflict(t *testing.T) {
 	svc := &mockURLService{
-		shortenFn: func(ctx context.Context, originalURL, customSlug string) (*domain.URL, error) {
+		shortenFn: func(ctx context.Context, originalURL, customSlug string, slugLength int) (*domain.URL, error) {
 			return nil, domain.ErrSlugConflict
 		},
 	}
@@ -145,6 +145,32 @@ func TestShortenURL_409_SlugConflict(t *testing.T) {
 	}
 	if resp["code"] != "slug_conflict" {
 		t.Fatalf("expected code slug_conflict, got %v", resp["code"])
+	}
+}
+
+func TestShortenURL_422_SlugLengthTooShort(t *testing.T) {
+	svc := &mockURLService{
+		shortenFn: func(ctx context.Context, originalURL, customSlug string, slugLength int) (*domain.URL, error) {
+			return nil, domain.ErrSlugLengthTooShort
+		},
+	}
+	body, _ := json.Marshal(map[string]any{"url": "https://example.com", "slug_length": 100})
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/urls", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+
+	newTestRouter(svc).ServeHTTP(w, req)
+
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("expected 422, got %d", w.Code)
+	}
+	var resp map[string]any
+	err := json.Unmarshal(w.Body.Bytes(), &resp)
+	if err != nil {
+		t.Fatalf("invalid JSON: %v", err)
+	}
+	if resp["code"] != "slug_length_too_short" {
+		t.Fatalf("expected code slug_length_too_short, got %v", resp["code"])
 	}
 }
 

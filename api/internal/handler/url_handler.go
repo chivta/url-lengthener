@@ -16,13 +16,14 @@ func (h *urlHandler) ShortenURL(c *gin.Context) {
 	var req struct {
 		URL        string `json:"url"         binding:"required"`
 		CustomSlug string `json:"custom_slug"`
+		SlugLength int    `json:"slug_length"`
 	}
 	err := c.ShouldBindJSON(&req)
 	if err != nil {
 		writeError(c, domain.ErrInvalidURL)
 		return
 	}
-	u, err := h.svc.Shorten(c.Request.Context(), req.URL, req.CustomSlug)
+	u, err := h.svc.Shorten(c.Request.Context(), req.URL, req.CustomSlug, req.SlugLength)
 	if err != nil {
 		writeError(c, err)
 		return

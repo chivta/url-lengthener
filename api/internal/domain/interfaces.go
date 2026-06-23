@@ -14,7 +14,7 @@ type ClickRepository interface {
 }
 
 type URLService interface {
-	Shorten(ctx context.Context, originalURL, customSlug string) (*URL, error)
+	Shorten(ctx context.Context, originalURL, customSlug string, slugLength int) (*URL, error)
 	Get(ctx context.Context, slug string) (*URL, error)
 	Resolve(ctx context.Context, slug string) (*URL, error)
 	Delete(ctx context.Context, slug string) error

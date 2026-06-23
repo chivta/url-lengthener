@@ -20,7 +20,7 @@ func NewURLService(urlRepo domain.URLRepository, clickRepo domain.ClickRepositor
 	return &urlService{urlRepo: urlRepo, clickRepo: clickRepo}
 }
 
-func (s *urlService) Shorten(ctx context.Context, originalURL, customSlug string) (*domain.URL, error) {
+func (s *urlService) Shorten(ctx context.Context, originalURL, customSlug string, slugLength int) (*domain.URL, error) {
 	err := validateURL(originalURL)
 	if err != nil {
 		return nil, domain.ErrInvalidURL
@@ -28,7 +28,19 @@ func (s *urlService) Shorten(ctx context.Context, originalURL, customSlug string
 
 	slug := customSlug
 	if slug == "" {
-		slug = generateSlug()
+		// A lengthener can't hand back something shorter than what was put in —
+		// the floor tracks the input URL instead of a fixed constant.
+		minLength := len(originalURL)
+		switch {
+		case slugLength == 0:
+			slugLength = max(DefaultSlugLength, minLength)
+		case slugLength < minLength:
+			return nil, domain.ErrSlugLengthTooShort
+		}
+		if slugLength > MaxSlugLength {
+			return nil, domain.ErrSlugLengthTooLong
+		}
+		slug = generateSlug(slugLength)
 	} else if !isValidSlug(slug) {
 		return nil, domain.ErrInvalidURL
 	}
@@ -37,7 +49,7 @@ func (s *urlService) Shorten(ctx context.Context, originalURL, customSlug string
 	err = s.urlRepo.Create(ctx, u)
 	if err != nil {
 		if errors.Is(err, domain.ErrSlugConflict) && customSlug == "" {
-			u.Slug = generateSlug()
+			u.Slug = generateSlug(slugLength)
 			err = s.urlRepo.Create(ctx, u)
 			if err != nil {
 				return nil, err

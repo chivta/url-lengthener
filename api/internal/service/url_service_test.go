@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/arvlas/url-lengthener/api/internal/domain"
@@ -59,7 +60,7 @@ func TestShorten_Success(t *testing.T) {
 	urlRepo := &mockURLRepo{}
 	svc := service.NewURLService(urlRepo, &mockClickRepo{})
 
-	u, err := svc.Shorten(context.Background(), "https://example.com", "")
+	u, err := svc.Shorten(context.Background(), "https://example.com", "", 0)
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
@@ -71,7 +72,7 @@ func TestShorten_Success(t *testing.T) {
 func TestShorten_InvalidURL(t *testing.T) {
 	svc := service.NewURLService(&mockURLRepo{}, &mockClickRepo{})
 
-	_, err := svc.Shorten(context.Background(), "not-a-url", "")
+	_, err := svc.Shorten(context.Background(), "not-a-url", "", 0)
 	if !errors.Is(err, domain.ErrInvalidURL) {
 		t.Fatalf("expected ErrInvalidURL, got %v", err)
 	}
@@ -80,7 +81,7 @@ func TestShorten_InvalidURL(t *testing.T) {
 func TestShorten_InvalidScheme(t *testing.T) {
 	svc := service.NewURLService(&mockURLRepo{}, &mockClickRepo{})
 
-	_, err := svc.Shorten(context.Background(), "ftp://example.com/file.txt", "")
+	_, err := svc.Shorten(context.Background(), "ftp://example.com/file.txt", "", 0)
 	if !errors.Is(err, domain.ErrInvalidURL) {
 		t.Fatalf("expected ErrInvalidURL, got %v", err)
 	}
@@ -99,7 +100,7 @@ func TestShorten_SlugConflict_RetrySucceeds(t *testing.T) {
 	}
 	svc := service.NewURLService(urlRepo, &mockClickRepo{})
 
-	_, err := svc.Shorten(context.Background(), "https://example.com", "")
+	_, err := svc.Shorten(context.Background(), "https://example.com", "", 0)
 	if err != nil {
 		t.Fatalf("expected no error after retry, got %v", err)
 	}
@@ -116,9 +117,78 @@ func TestShorten_CustomSlug_Conflict(t *testing.T) {
 	}
 	svc := service.NewURLService(urlRepo, &mockClickRepo{})
 
-	_, err := svc.Shorten(context.Background(), "https://example.com", "myslug")
+	_, err := svc.Shorten(context.Background(), "https://example.com", "myslug", 0)
 	if !errors.Is(err, domain.ErrSlugConflict) {
 		t.Fatalf("expected ErrSlugConflict, got %v", err)
+	}
+}
+
+func TestShorten_DefaultSlugLength(t *testing.T) {
+	svc := service.NewURLService(&mockURLRepo{}, &mockClickRepo{})
+
+	u, err := svc.Shorten(context.Background(), "https://example.com", "", 0)
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+	if len(u.Slug) != service.DefaultSlugLength {
+		t.Fatalf("expected slug of length %d, got %d", service.DefaultSlugLength, len(u.Slug))
+	}
+}
+
+func TestShorten_SlugLengthTooShort(t *testing.T) {
+	svc := service.NewURLService(&mockURLRepo{}, &mockClickRepo{})
+
+	longURL := "https://example.com/" + strings.Repeat("a", 100)
+	_, err := svc.Shorten(context.Background(), longURL, "", 10)
+	if !errors.Is(err, domain.ErrSlugLengthTooShort) {
+		t.Fatalf("expected ErrSlugLengthTooShort, got %v", err)
+	}
+}
+
+func TestShorten_DefaultSlugLength_BumpedToURLLength(t *testing.T) {
+	svc := service.NewURLService(&mockURLRepo{}, &mockClickRepo{})
+
+	longURL := "https://example.com/" + strings.Repeat("a", service.DefaultSlugLength)
+	u, err := svc.Shorten(context.Background(), longURL, "", 0)
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+	if len(u.Slug) != len(longURL) {
+		t.Fatalf("expected slug at least as long as the input URL (%d), got %d", len(longURL), len(u.Slug))
+	}
+}
+
+func TestShorten_SlugLengthExactlyURLLength(t *testing.T) {
+	svc := service.NewURLService(&mockURLRepo{}, &mockClickRepo{})
+
+	url := "https://example.com/exactly-this-long"
+	u, err := svc.Shorten(context.Background(), url, "", len(url))
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+	if len(u.Slug) != len(url) {
+		t.Fatalf("expected slug of length %d, got %d", len(url), len(u.Slug))
+	}
+}
+
+func TestShorten_SlugLengthTooLong(t *testing.T) {
+	svc := service.NewURLService(&mockURLRepo{}, &mockClickRepo{})
+
+	_, err := svc.Shorten(context.Background(), "https://example.com", "", service.MaxSlugLength+1)
+	if !errors.Is(err, domain.ErrSlugLengthTooLong) {
+		t.Fatalf("expected ErrSlugLengthTooLong, got %v", err)
+	}
+}
+
+func TestShorten_CustomSlugIgnoresSlugLength(t *testing.T) {
+	svc := service.NewURLService(&mockURLRepo{}, &mockClickRepo{})
+
+	u, err := svc.Shorten(context.Background(), "https://example.com", "myslug", 1)
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+	if u.Slug != "myslug" {
+		t.Fatalf("expected custom slug to be used verbatim, got %q", u.Slug)
 	}
 }
 
