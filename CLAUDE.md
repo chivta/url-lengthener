@@ -52,9 +52,9 @@ Per `docker-compose.yaml`, the dev API listens on **8084** (not 8080) and postgr
 
 **Management vs redirect** — `GET /api/v1/urls/:slug` calls `svc.Get()` (no click tracking). `GET /:slug` calls `svc.Resolve()` (fires async click record + increment).
 
-**Auth** — JWT-in-httpOnly-cookie sessions (`api/internal/service/auth_service.go`, cookie named `session`, `SessionTTL` = 7 days). `POST /api/v1/auth/register` and `/login` hash passwords with bcrypt and set the cookie; `GET /api/v1/auth/me` and `POST /api/v1/urls` require it via `authMiddleware` (`api/internal/handler/middleware.go`), which populates `user_id` in the gin context from the parsed token. `GET /api/v1/urls/:slug`, `DELETE /api/v1/urls/:slug`, and the `GET /:slug` redirect stay public — only *creating* a lengthened URL requires login, since every `urls` row now has a mandatory `user_id` FK (`migrations/000004_create_users.up.sql`). This works without CORS credential headaches because `/api/*` is always same-origin from the browser's point of view — proxied by Vite in dev, by the same ingress host in prod — so cookies flow automatically; `corsMiddleware` still sets `Access-Control-Allow-Credentials` for completeness. `JWT_SECRET` must be 32+ chars, enforced at `config.Load()`.
+**Auth** — Zitadel at `https://auth.chivtar.dev`. The SPA signs in with OIDC authorization code + PKCE (`frontend/src/lib/zitadelAuth.ts`, constants in `frontend/src/constants/auth.ts`), keeps tokens in localStorage, refreshes via the refresh token, and sends the access token as `Authorization: Bearer`. The API verifies it as a JWT with go-oidc (`authMiddleware` in `api/internal/handler/middleware.go`; issuer = `OIDC_ISSUER`, `aud` must contain `OIDC_AUDIENCE` = the Zitadel project id, which Zitadel adds when the scope `urn:zitadel:iam:org:project:id:<id>:aud` is requested; JWKS refetches are throttled to one per minute). The token's `sub` maps to a local `users` row (`subject` column, find-or-create in `userRepo.GetOrCreateBySubject`) and `user_id` lands in the gin context. `GET /api/v1/auth/me` and `POST /api/v1/urls` require it; `GET /api/v1/urls/:slug`, `DELETE /api/v1/urls/:slug`, and the `GET /:slug` redirect stay public — every `urls` row has a mandatory `user_id` FK (`migrations/000004_create_users.up.sql`). Login/register (`prompt=create`) are redirects to Zitadel returning to `/auth/callback` (`AuthCallbackPage`), which exchanges the code and goes back to `/`; logout is Zitadel `end_session` back to `/`. The frontend needs `VITE_ZITADEL_CLIENT_ID` and `VITE_ZITADEL_PROJECT_ID` (compose passes them from `ZITADEL_CLIENT_ID` / `ZITADEL_PROJECT_ID`).
 
-**Auth-gated shortening + pending-request flow** — the frontend never lets an anonymous shorten request reach the API silently failing; `URLForm.tsx` checks `useAuth().user` before submitting, and if absent, stashes the in-flight `{url, custom_slug, slug_length}` in `sessionStorage` (`frontend/src/lib/pendingRequest.ts`) and opens `AuthModal.tsx`. A `user`-keyed effect in `URLForm` re-reads and replays that pending request the moment `AuthContext`'s `user` becomes non-null (login or register), then clears it — this is what makes the URL "survive" the login/register round trip across modal close/reopen or a hard refresh.
+**Auth-gated shortening + pending-request flow** — the frontend never lets an anonymous shorten request reach the API silently failing; `URLForm.tsx` checks `useAuth().user` before submitting, and if absent, stashes the in-flight `{url, custom_slug, slug_length}` in `sessionStorage` (`frontend/src/lib/pendingRequest.ts`) and opens `AuthModal.tsx` (Увійти / Зареєструватися buttons that redirect to Zitadel). A `user`-keyed effect in `URLForm` re-reads and replays that pending request the moment `AuthContext`'s `user` becomes non-null, then clears it — this is what makes the URL "survive" the full-page Zitadel round trip.
 
 ## Environment variables
 
@@ -63,12 +63,13 @@ Per `docker-compose.yaml`, the dev API listens on **8084** (not 8080) and postgr
 | `DATABASE_URL` | yes | — | postgres DSN |
 | `REDIS_URL` | yes | — | `redis://host:port`; only pinged, not yet used for caching |
 | `ALLOWED_ORIGINS` | yes | — | comma-separated CORS origins |
-| `JWT_SECRET` | yes | — | signs session cookies; rejected at startup if under 32 chars |
+| `OIDC_ISSUER` | yes | — | Zitadel issuer, `https://auth.chivtar.dev`; provider metadata is fetched at startup |
+| `OIDC_AUDIENCE` | yes | — | Zitadel project id; required in the access token's `aud` |
 | `PORT` | no | `8080` | overridden to `8084` in `docker-compose.yaml` for local dev |
-| `ENVIRONMENT` | no | `development` | `production` sets gin release mode (also gates the cookie's `Secure` flag) |
+| `ENVIRONMENT` | no | `development` | `production` sets gin release mode |
 | `LOG_LEVEL` | no | `info` | |
 
-Local dev values for the above are set directly in `docker-compose.yaml`, not `.env` — `.env`/`.env.example` only carry Cloudflare credentials (`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_KV_NAMESPACE_ID`).
+Local dev values for the above are set directly in `docker-compose.yaml`, not `.env` — `.env`/`.env.example` only carry Cloudflare credentials (`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_KV_NAMESPACE_ID`) and the Zitadel ids (`ZITADEL_CLIENT_ID`, `ZITADEL_PROJECT_ID`).
 
 ## Go service
 
