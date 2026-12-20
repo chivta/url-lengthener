@@ -29,6 +29,7 @@ func (h *urlHandler) ShortenURL(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
+	urlsCreatedTotal.Inc()
 	c.JSON(http.StatusCreated, u)
 }
 
@@ -41,8 +42,17 @@ func (h *urlHandler) GetURL(c *gin.Context) {
 	c.JSON(http.StatusOK, u)
 }
 
+func (h *urlHandler) ListURLs(c *gin.Context) {
+	urls, err := h.svc.ListByUser(c.Request.Context(), c.GetString(userIDContextKey))
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, urls)
+}
+
 func (h *urlHandler) DeleteURL(c *gin.Context) {
-	err := h.svc.Delete(c.Request.Context(), c.Param("slug"))
+	err := h.svc.Delete(c.Request.Context(), c.GetString(userIDContextKey), c.Param("slug"))
 	if err != nil {
 		writeError(c, err)
 		return
@@ -56,5 +66,6 @@ func (h *urlHandler) RedirectURL(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.Redirect(http.StatusMovedPermanently, u.OriginalURL)
+	redirectsTotal.Inc()
+	c.Redirect(http.StatusFound, u.OriginalURL)
 }

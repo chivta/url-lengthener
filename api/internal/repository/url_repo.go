@@ -70,9 +70,32 @@ func (r *urlRepo) GetBySlug(ctx context.Context, slug string) (*domain.URL, erro
 	return u, nil
 }
 
-func (r *urlRepo) Delete(ctx context.Context, slug string) error {
-	const q = `DELETE FROM urls WHERE slug_hash = $1`
-	tag, err := r.pool.Exec(ctx, q, slugHash(slug))
+func (r *urlRepo) ListByUser(ctx context.Context, userID string) ([]domain.URL, error) {
+	const q = `
+		SELECT id, slug, original_url, user_id, click_count, expires_at, created_at
+		FROM urls WHERE user_id = $1 ORDER BY created_at DESC`
+
+	rows, err := r.pool.Query(ctx, q, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	urls := []domain.URL{}
+	for rows.Next() {
+		var u domain.URL
+		err = rows.Scan(&u.ID, &u.Slug, &u.OriginalURL, &u.UserID, &u.ClickCount, &u.ExpiresAt, &u.CreatedAt)
+		if err != nil {
+			return nil, err
+		}
+		urls = append(urls, u)
+	}
+	return urls, rows.Err()
+}
+
+func (r *urlRepo) DeleteByUser(ctx context.Context, userID, slug string) error {
+	const q = `DELETE FROM urls WHERE slug_hash = $1 AND user_id = $2`
+	tag, err := r.pool.Exec(ctx, q, slugHash(slug), userID)
 	if err != nil {
 		return err
 	}

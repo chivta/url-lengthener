@@ -18,7 +18,8 @@ type mockURLService struct {
 	shortenFn func(ctx context.Context, userID, originalURL, customSlug string, slugLength int) (*domain.URL, error)
 	getFn     func(ctx context.Context, slug string) (*domain.URL, error)
 	resolveFn func(ctx context.Context, slug string) (*domain.URL, error)
-	deleteFn  func(ctx context.Context, slug string) error
+	listFn    func(ctx context.Context, userID string) ([]domain.URL, error)
+	deleteFn  func(ctx context.Context, userID, slug string) error
 }
 
 func (m *mockURLService) Shorten(ctx context.Context, userID, originalURL, customSlug string, slugLength int) (*domain.URL, error) {
@@ -42,9 +43,16 @@ func (m *mockURLService) Resolve(ctx context.Context, slug string) (*domain.URL,
 	return nil, nil
 }
 
-func (m *mockURLService) Delete(ctx context.Context, slug string) error {
+func (m *mockURLService) ListByUser(ctx context.Context, userID string) ([]domain.URL, error) {
+	if m.listFn != nil {
+		return m.listFn(ctx, userID)
+	}
+	return nil, nil
+}
+
+func (m *mockURLService) Delete(ctx context.Context, userID, slug string) error {
 	if m.deleteFn != nil {
-		return m.deleteFn(ctx, slug)
+		return m.deleteFn(ctx, userID, slug)
 	}
 	return nil
 }
@@ -239,19 +247,19 @@ func TestGetURL_404(t *testing.T) {
 	}
 }
 
-func TestRedirectURL_301(t *testing.T) {
+func TestRedirectURL_302(t *testing.T) {
 	svc := &mockURLService{
 		resolveFn: func(ctx context.Context, slug string) (*domain.URL, error) {
 			return &domain.URL{Slug: slug, OriginalURL: "https://example.com"}, nil
 		},
 	}
-	req := httptest.NewRequest(http.MethodGet, "/abc", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/r/abc", nil)
 	w := httptest.NewRecorder()
 
 	newTestRouter(svc).ServeHTTP(w, req)
 
-	if w.Code != http.StatusMovedPermanently {
-		t.Fatalf("expected 301, got %d", w.Code)
+	if w.Code != http.StatusFound {
+		t.Fatalf("expected 302, got %d", w.Code)
 	}
 	if loc := w.Header().Get("Location"); loc != "https://example.com" {
 		t.Fatalf("expected Location https://example.com, got %q", loc)
@@ -264,7 +272,7 @@ func TestRedirectURL_404(t *testing.T) {
 			return nil, domain.ErrURLNotFound
 		},
 	}
-	req := httptest.NewRequest(http.MethodGet, "/gone", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/r/gone", nil)
 	w := httptest.NewRecorder()
 
 	newTestRouter(svc).ServeHTTP(w, req)
@@ -274,15 +282,102 @@ func TestRedirectURL_404(t *testing.T) {
 	}
 }
 
+func TestListURLs_200(t *testing.T) {
+	var gotUserID string
+	svc := &mockURLService{
+		listFn: func(ctx context.Context, userID string) ([]domain.URL, error) {
+			gotUserID = userID
+			return []domain.URL{{Slug: "a", ClickCount: 3}, {Slug: "b"}}, nil
+		},
+	}
+	req := withSession(httptest.NewRequest(http.MethodGet, "/api/v1/urls", nil))
+	w := httptest.NewRecorder()
+
+	newTestRouter(svc).ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", w.Code)
+	}
+	var resp []map[string]any
+	err := json.Unmarshal(w.Body.Bytes(), &resp)
+	if err != nil {
+		t.Fatalf("invalid JSON: %v", err)
+	}
+	if len(resp) != 2 || resp[0]["slug"] != "a" || resp[0]["click_count"] != float64(3) {
+		t.Fatalf("unexpected body %s", w.Body.String())
+	}
+	if gotUserID == "" {
+		t.Fatal("expected the caller's user id to reach the service")
+	}
+}
+
+func TestListURLs_401_NoSession(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/urls", nil)
+	w := httptest.NewRecorder()
+
+	newTestRouter(&mockURLService{}).ServeHTTP(w, req)
+
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401, got %d", w.Code)
+	}
+}
+
 func TestDeleteURL_204(t *testing.T) {
-	svc := &mockURLService{}
-	req := httptest.NewRequest(http.MethodDelete, "/api/v1/urls/abc", nil)
+	var gotUserID, gotSlug string
+	svc := &mockURLService{
+		deleteFn: func(ctx context.Context, userID, slug string) error {
+			gotUserID, gotSlug = userID, slug
+			return nil
+		},
+	}
+	req := withSession(httptest.NewRequest(http.MethodDelete, "/api/v1/urls/abc", nil))
 	w := httptest.NewRecorder()
 
 	newTestRouter(svc).ServeHTTP(w, req)
 
 	if w.Code != http.StatusNoContent {
 		t.Fatalf("expected 204, got %d", w.Code)
+	}
+	if gotUserID == "" || gotSlug != "abc" {
+		t.Fatalf("expected caller id and slug abc, got %q %q", gotUserID, gotSlug)
+	}
+}
+
+func TestDeleteURL_404_NotOwner(t *testing.T) {
+	svc := &mockURLService{
+		deleteFn: func(ctx context.Context, userID, slug string) error {
+			return domain.ErrURLNotFound
+		},
+	}
+	req := withSession(httptest.NewRequest(http.MethodDelete, "/api/v1/urls/abc", nil))
+	w := httptest.NewRecorder()
+
+	newTestRouter(svc).ServeHTTP(w, req)
+
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d", w.Code)
+	}
+}
+
+func TestDeleteURL_401_NoSession(t *testing.T) {
+	req := httptest.NewRequest(http.MethodDelete, "/api/v1/urls/abc", nil)
+	w := httptest.NewRecorder()
+
+	newTestRouter(&mockURLService{}).ServeHTTP(w, req)
+
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401, got %d", w.Code)
+	}
+}
+
+func TestMetricsEndpoint(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/metrics", nil)
+	w := httptest.NewRecorder()
+
+	newTestRouter(&mockURLService{}).ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", w.Code)
 	}
 }
 

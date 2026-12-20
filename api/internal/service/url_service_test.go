@@ -13,7 +13,8 @@ import (
 type mockURLRepo struct {
 	createFn              func(ctx context.Context, url *domain.URL) error
 	getBySlugFn           func(ctx context.Context, slug string) (*domain.URL, error)
-	deleteFn              func(ctx context.Context, slug string) error
+	listByUserFn          func(ctx context.Context, userID string) ([]domain.URL, error)
+	deleteByUserFn        func(ctx context.Context, userID, slug string) error
 	incrementClickCountFn func(ctx context.Context, slug string) error
 }
 
@@ -31,9 +32,16 @@ func (m *mockURLRepo) GetBySlug(ctx context.Context, slug string) (*domain.URL, 
 	return nil, nil
 }
 
-func (m *mockURLRepo) Delete(ctx context.Context, slug string) error {
-	if m.deleteFn != nil {
-		return m.deleteFn(ctx, slug)
+func (m *mockURLRepo) ListByUser(ctx context.Context, userID string) ([]domain.URL, error) {
+	if m.listByUserFn != nil {
+		return m.listByUserFn(ctx, userID)
+	}
+	return nil, nil
+}
+
+func (m *mockURLRepo) DeleteByUser(ctx context.Context, userID, slug string) error {
+	if m.deleteByUserFn != nil {
+		return m.deleteByUserFn(ctx, userID, slug)
 	}
 	return nil
 }
@@ -253,8 +261,39 @@ func TestResolve_NotFound(t *testing.T) {
 func TestDelete_Success(t *testing.T) {
 	svc := service.NewURLService(&mockURLRepo{}, &mockClickRepo{})
 
-	err := svc.Delete(context.Background(), "abc123")
+	err := svc.Delete(context.Background(), "user-1", "abc123")
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
+	}
+}
+
+func TestDelete_NotOwner(t *testing.T) {
+	urlRepo := &mockURLRepo{
+		deleteByUserFn: func(ctx context.Context, userID, slug string) error {
+			return domain.ErrURLNotFound
+		},
+	}
+	svc := service.NewURLService(urlRepo, &mockClickRepo{})
+
+	err := svc.Delete(context.Background(), "other-user", "abc123")
+	if !errors.Is(err, domain.ErrURLNotFound) {
+		t.Fatalf("expected ErrURLNotFound, got %v", err)
+	}
+}
+
+func TestListByUser(t *testing.T) {
+	urlRepo := &mockURLRepo{
+		listByUserFn: func(ctx context.Context, userID string) ([]domain.URL, error) {
+			return []domain.URL{{Slug: "a"}}, nil
+		},
+	}
+	svc := service.NewURLService(urlRepo, &mockClickRepo{})
+
+	got, err := svc.ListByUser(context.Background(), "user-1")
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+	if len(got) != 1 || got[0].Slug != "a" {
+		t.Fatalf("unexpected result %+v", got)
 	}
 }

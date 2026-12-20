@@ -82,8 +82,12 @@ func (s *urlService) Resolve(ctx context.Context, slug string) (*domain.URL, err
 	return u, nil
 }
 
-func (s *urlService) Delete(ctx context.Context, slug string) error {
-	return s.urlRepo.Delete(ctx, slug)
+func (s *urlService) ListByUser(ctx context.Context, userID string) ([]domain.URL, error) {
+	return s.urlRepo.ListByUser(ctx, userID)
+}
+
+func (s *urlService) Delete(ctx context.Context, userID, slug string) error {
+	return s.urlRepo.DeleteByUser(ctx, userID, slug)
 }
 
 func validateURL(raw string) error {
