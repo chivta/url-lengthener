@@ -1,0 +1,32 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: url-lengthener
+  labels:
+    app: url-lengthener
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: url-lengthener.api
+      rules:
+        - alert: UrlLengthenerApiHigh5xxRatio
+          expr: |
+            sum(rate(http_requests_total{namespace="url-lengthener", job="api", status=~"5.."}[10m]))
+              / sum(rate(http_requests_total{namespace="url-lengthener", job="api"}[10m])) > 0.05
+            and
+            sum(rate(http_requests_total{namespace="url-lengthener", job="api"}[10m])) > 0.1
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "url-lengthener API: понад 5% відповідей з помилкою 5xx"
+            description: "Частка відповідей 5xx в API за 10 хвилин: {{ $value | humanizePercentage }}."
+        - alert: UrlLengthenerApiHighLatency
+          expr: |
+            histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{namespace="url-lengthener", job="api"}[5m]))) > 2
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "url-lengthener API: p95 затримки понад 2 с"
+            description: "p95 затримки HTTP-запитів до API: {{ $value | humanizeDuration }} протягом 15 хвилин."
