@@ -4,23 +4,21 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 # URL lengthener
 
-Learning project covering Go, React+Vite, Cloudflare Workers, AWS/EKS, Terraform, and Claude AI.
+Learning project covering Go, React+Vite, Kubernetes (homelab k3s + Flux), and Claude AI.
 
 ## Monorepo layout
 
 ```
 api/          Go service (gin, pgx/v5, golang-migrate)
 frontend/     React + Vite + TypeScript
-worker/worker/ Cloudflare Worker (TypeScript, KV, Durable Objects, R2) — package root is worker/worker, not worker/
-infra/        Terraform (EKS, RDS, ElastiCache, ECR, S3, traefik, cert-manager)
-k8s/          Kubernetes manifests, kustomize-based — GitOps target, updated by CD pipeline
-.github/      CI (test/lint), CD (build images, update k8s manifests), Infra (terraform apply + kubectl apply -k)
+k8s/          Kubernetes manifests (kustomize) — Flux target, image tags pinned by CD
+.github/      CI (test/lint) and CD (build images, update manifests) workflows
 ```
 
 ## Quick start
 
 ```bash
-cp .env.example .env          # fill in Cloudflare values; api/frontend/db vars are set in docker-compose.yaml
+cp .env.example .env          # Zitadel client/project ids; api/frontend/db vars are set in docker-compose.yaml
 make dev                      # docker-compose up: postgres + redis + api (air) + frontend (vite)
 ```
 
@@ -28,17 +26,14 @@ Per `docker-compose.yaml`, the dev API listens on **8084** (not 8080) and postgr
 
 - API: http://localhost:8084
 - Frontend: http://localhost:5173 (Vite proxies `/api` to `http://api:<PORT>`, the compose service name — only resolves when running through `docker-compose`, not a bare `vite` process on the host)
-- Worker (local): `cd worker/worker && npx wrangler dev` (default port 8787)
 
 ## Key architectural decisions
 
-**Slug format** — up to 8192 bytes (8KB, the "lengthener" bit), `[0-9A-Za-z\-_.~]`, `crypto/rand` (`api/internal/service/slug.go`). Custom slug if provided, otherwise randomly generated. Auto-retry once on conflict when no custom slug given. Identity/lookup is keyed on `sha256(slug)` (stored as `slug_hash`, unique-indexed) rather than the raw string — Postgres btree index entries cap at ~2.7KB and the planned Cloudflare KV edge cache caps keys at 512 bytes, so a fixed-size digest is the only thing that can be indexed/keyed regardless of slug length.
+**Slug format** — up to 8192 bytes (8KB, the "lengthener" bit), `[0-9A-Za-z\-_.~]`, `crypto/rand` (`api/internal/service/slug.go`). Custom slug if provided, otherwise randomly generated. Auto-retry once on conflict when no custom slug given. Identity/lookup is keyed on `sha256(slug)` (stored as `slug_hash`, unique-indexed) rather than the raw string — Postgres btree index entries cap at ~2.7KB so a fixed-size digest is the only thing that can be indexed regardless of slug length.
 
-**Click counting** — Cloudflare Durable Object (`worker/worker/src/clickCounter.ts`) is the hot counter (per-slug). Its alarm flushes to `POST {API_BASE_URL}/internal/clicks/flush` every 60s. **That endpoint does not exist on the Go API yet** (`api/internal/handler/router.go` has no `/internal/clicks/flush` route) — the flush call will 404 until it's added. The Go API does increment Postgres `click_count` directly and synchronously via the redirect path (`urlService.Resolve` → fire-and-forget goroutine), independent of the worker's counter.
+**Click counting** — the Go API increments postgres `click_count` asynchronously (fire-and-forget goroutine) on every redirect.
 
-**Redirect path** — Cloudflare Worker handles `GET /:slug` at the edge (`worker/worker/src/redirect.ts`): KV lookup (300s cacheTtl) → fallback to Go API `GET /api/v1/urls/:slug` → cache result for 1h. The Go API also has a `GET /:slug` fallback for non-Cloudflare environments (`urlHandler.RedirectURL` → `svc.Resolve`).
-
-**QR codes** — partially implemented in the worker only (`worker/worker/src/qr.ts`, `GET /qr/:slug`), backed by an R2 bucket (`QR_BUCKET`) and `api.qrserver.com`. There is no API-side or frontend integration; README's TODO list still calls this out as outstanding, so treat it as a half-built edge feature, not a finished one.
+**Redirect path** — `GET /:slug` on the Go API (`svc.Resolve`).
 
 **Redis** — `REDIS_URL` is a required env var and the API pings it on startup (`server.Run`), but nothing currently reads or writes through it. There's no cache-layer code yet despite the global style guide's caching conventions.
 
@@ -103,27 +98,11 @@ npx wrangler dev          # local dev, default port 8787
 npm test                  # vitest (worker/worker/src/redirect.test.ts)
 ```
 
-## Infrastructure
+## Deploy
 
-```bash
-cd infra
-terraform init
-terraform workspace select prod
-terraform apply        # CI passes TF_VAR_db_password; locally you must set it yourself
-```
-
-Modules: `eks`, `rds`, `elasticache`, `ecr`, `s3`, `vpc`, `traefik`, `cert-manager`. Ingress controller is traefik; TLS via cert-manager with `k8s/cluster-issuer.yaml`. Single-AZ NLB in front of traefik (not a classic ELB).
+Homelab k3s cluster driven by Flux from `chivta/homelab`, which points at `k8s/` (kustomize, namespace `url-lengthener`, postgres and redis as StatefulSets). Secrets live in `k8s/secrets.enc.yaml` (SOPS/age; edit the gitignored `k8s/secrets.yaml`, then `sops -e k8s/secrets.yaml > k8s/secrets.enc.yaml`). Monitoring manifests are in `k8s/monitoring/`.
 
 ## CI/CD
 
-Three chained workflows, each triggered by the previous one's success on `main`:
-
-1. **CI** (`.github/workflows/ci.yaml`) — on every push/PR. Parallel jobs: `test-api` (real postgres service container), `test-frontend` (typecheck + vitest), `lint` (golangci-lint + eslint).
-2. **CD** (`.github/workflows/cd.yaml`) — triggered by CI success on `main`. `detect-changes` diffs `api/` and `frontend/` against the image tags currently deployed in `k8s/kustomization.yaml` to decide what to rebuild — unchanged components are skipped. Builds/pushes only the changed images to ECR (tagged with the commit SHA), updates `k8s/kustomization.yaml` via `kustomize edit set image` (or a `sed` fallback), and commits+pushes directly to the branch with a `deploy:`-prefixed, `[skip ci]`-tagged commit.
-3. **Infra** (`.github/workflows/infra.yaml`) — triggered by CD success. `terraform apply` against the `prod` workspace, then `kubectl apply -k k8s/`.
-
-Required GitHub secrets: `AWS_ROLE_ARN` (OIDC role for ECR/EKS/Terraform, no static creds), `VITE_API_BASE_URL_PROD` (baked into the frontend build), `TF_VAR_db_password` (RDS password for Terraform).
-
-## Claude Code slash commands
-
-`.claude/commands/run.md` (`/run`) brings up the full local stack (compose services, API on 8080/8084 depending on which is current, frontend, optionally the worker with `--worker`) and reports a status table. `.claude/commands/verify.md` (`/verify`) smoke-tests the running stack end-to-end (create → get → redirect → click count → worker redirect → 404 handling); accepts an optional area argument (`redirect`, `ai`, `analytics`, `frontend`) to run a subset.
+- **CI** (`.github/workflows/ci.yaml`): runs on every push. Three parallel jobs: `test-api`, `test-frontend`, `lint`.
+- **CD** (`.github/workflows/cd.yaml`): triggers after CI passes on `main`. Builds only changed components, pushes to `ghcr.io/chivta/url-lengthener/{api,frontend}` tagged with the commit SHA, and pins the tags in `k8s/kustomization.yaml` with a `deploy:` commit.
