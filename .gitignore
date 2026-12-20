@@ -6,18 +6,9 @@ coverage.out
 # Node
 node_modules/
 dist/
-.wrangler/
 
 # Env
 .env
-!.env.example
-
-# Terraform
-**/.terraform/
-*.tfstate
-*.tfstate.backup
-*.tfplan
-.terraform.lock.hcl
 
 # OS
 .DS_Store
@@ -25,3 +16,6 @@ Thumbs.db
 
 # Playwright MCP session artifacts
 .claude/playwright-mcp/
+
+# Decrypted secrets, only k8s/secrets.enc.yaml is committed
+k8s/secrets.yaml

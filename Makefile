@@ -1,4 +1,4 @@
-.PHONY: dev test lint build migrate tf-plan tf-apply
+.PHONY: dev test lint build migrate
 
 dev:
 	docker-compose up
@@ -16,9 +16,3 @@ build:
 
 migrate:
 	cd api && go run ./cmd/server/main.go
-
-tf-plan:
-	cd infra && terraform plan
-
-tf-apply:
-	cd infra && terraform apply
