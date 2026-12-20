@@ -50,9 +50,13 @@ func (s *Server) Run(ctx context.Context) error {
 	userRepo := repository.NewUserRepo(pool)
 
 	svc := service.NewURLService(urlRepo, clickRepo)
-	authSvc := service.NewAuthService(userRepo, s.cfg.JWTSecret)
 
-	router := handler.NewRouter(s.cfg, svc, authSvc)
+	verifier, err := handler.NewOIDCVerifier(ctx, s.cfg.OIDCIssuer, s.cfg.OIDCAudience)
+	if err != nil {
+		return fmt.Errorf("oidc: %w", err)
+	}
+
+	router := handler.NewRouter(s.cfg, svc, userRepo, verifier)
 
 	srv := &http.Server{
 		Addr:         ":" + s.cfg.Port,

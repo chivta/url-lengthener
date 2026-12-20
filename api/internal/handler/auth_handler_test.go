@@ -1,149 +1,138 @@
 package handler_test
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
+	"crypto/rand"
+	"crypto/rsa"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/coreos/go-oidc/v3/oidc/oidctest"
+
 	"github.com/arvlas/url-lengthener/api/internal/domain"
+	"github.com/arvlas/url-lengthener/api/internal/handler"
 )
 
-func TestRegister_201_SetsSessionCookie(t *testing.T) {
-	authSvc := &mockAuthService{
-		registerFn: func(ctx context.Context, email, password string) (*domain.User, string, error) {
-			return &domain.User{ID: testUserID, Email: email, CreatedAt: time.Now()}, testValidToken, nil
-		},
-	}
-	body, _ := json.Marshal(map[string]string{"email": "new@example.com", "password": "password123"})
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/register", bytes.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	w := httptest.NewRecorder()
+const (
+	testKeyID    = "test-key"
+	testAudience = "url-lengthener-api"
+	testSubject  = "idp-user"
+	testUserID   = "local-user-id"
+)
 
-	newTestRouterWithAuth(&mockURLService{}, authSvc).ServeHTTP(w, req)
+type fakeIdP struct {
+	issuer   string
+	verifier *oidc.IDTokenVerifier
+	key      *rsa.PrivateKey
+}
 
-	if w.Code != http.StatusCreated {
-		t.Fatalf("expected 201, got %d", w.Code)
+var (
+	idpOnce sync.Once
+	idp     *fakeIdP
+)
+
+// testIdP starts one in-process OIDC provider for the whole test binary.
+func testIdP() *fakeIdP {
+	idpOnce.Do(func() {
+		key, err := rsa.GenerateKey(rand.Reader, 2048)
+		if err != nil {
+			panic(err)
+		}
+		oidcServer := &oidctest.Server{PublicKeys: []oidctest.PublicKey{
+			{PublicKey: key.Public(), KeyID: testKeyID, Algorithm: oidc.RS256},
+		}}
+		srv := httptest.NewServer(oidcServer)
+		oidcServer.SetIssuer(srv.URL)
+		verifier, err := handler.NewOIDCVerifier(context.Background(), srv.URL, testAudience)
+		if err != nil {
+			panic(err)
+		}
+		idp = &fakeIdP{issuer: srv.URL, verifier: verifier, key: key}
+	})
+	return idp
+}
+
+func (f *fakeIdP) sign(iss, aud, sub string, exp time.Time) string {
+	claims := fmt.Sprintf(`{"iss":%q,"aud":%q,"sub":%q,"email":"jane@example.com","exp":%s}`,
+		iss, aud, sub, strconv.FormatInt(exp.Unix(), 10))
+	return oidctest.SignIDToken(f.key, testKeyID, oidc.RS256, claims)
+}
+
+type fakeUsers struct {
+	subjects map[string]string
+	emails   map[string]string
+}
+
+func newFakeUsers() *fakeUsers {
+	return &fakeUsers{subjects: map[string]string{}, emails: map[string]string{}}
+}
+
+func (f *fakeUsers) GetOrCreateBySubject(_ context.Context, subject, email string) (string, error) {
+	id, ok := f.subjects[subject]
+	if !ok {
+		id = testUserID
+		f.subjects[subject] = id
+		f.emails[subject] = email
 	}
-	cookies := w.Result().Cookies()
-	if len(cookies) != 1 || cookies[0].Name != "session" || cookies[0].Value != testValidToken {
-		t.Fatalf("expected session cookie %q, got %+v", testValidToken, cookies)
+	return id, nil
+}
+
+func (f *fakeUsers) GetByID(_ context.Context, id string) (*domain.User, error) {
+	return &domain.User{ID: id, Email: "jane@example.com"}, nil
+}
+
+func TestAuthMiddleware(t *testing.T) {
+	p := testIdP()
+	future := time.Now().Add(time.Hour)
+	users := newFakeUsers()
+	h := newTestRouterWithUsers(&mockURLService{}, users)
+
+	tests := []struct {
+		name   string
+		header string
+		want   int
+	}{
+		{"no header", "", http.StatusUnauthorized},
+		{"wrong scheme", "Basic abc", http.StatusUnauthorized},
+		{"empty bearer", "Bearer ", http.StatusUnauthorized},
+		{"valid jwt", "Bearer " + p.sign(p.issuer, testAudience, testSubject, future), http.StatusOK},
+		{"wrong audience", "Bearer " + p.sign(p.issuer, "other", testSubject, future), http.StatusUnauthorized},
+		{"wrong issuer", "Bearer " + p.sign("https://evil.example", testAudience, testSubject, future), http.StatusUnauthorized},
+		{"expired", "Bearer " + p.sign(p.issuer, testAudience, testSubject, time.Now().Add(-time.Hour)), http.StatusUnauthorized},
+		{"garbage jwt", "Bearer aaa.bbb.ccc", http.StatusUnauthorized},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/me", nil)
+			if tt.header != "" {
+				req.Header.Set("Authorization", tt.header)
+			}
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, req)
+			if w.Code != tt.want {
+				t.Fatalf("status = %d, want %d", w.Code, tt.want)
+			}
+		})
+	}
+
+	if len(users.subjects) != 1 || users.emails[testSubject] != "jane@example.com" {
+		t.Fatalf("subjects = %v, emails = %v; want one subject with its email", users.subjects, users.emails)
 	}
 }
 
-func TestRegister_409_EmailTaken(t *testing.T) {
-	authSvc := &mockAuthService{
-		registerFn: func(ctx context.Context, email, password string) (*domain.User, string, error) {
-			return nil, "", domain.ErrEmailTaken
-		},
-	}
-	body, _ := json.Marshal(map[string]string{"email": "taken@example.com", "password": "password123"})
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/register", bytes.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	w := httptest.NewRecorder()
+func TestNewOIDCVerifierFailsWhenIssuerUnreachable(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	url := srv.URL
+	srv.Close()
 
-	newTestRouterWithAuth(&mockURLService{}, authSvc).ServeHTTP(w, req)
-
-	if w.Code != http.StatusConflict {
-		t.Fatalf("expected 409, got %d", w.Code)
-	}
-}
-
-func TestLogin_200_SetsSessionCookie(t *testing.T) {
-	authSvc := &mockAuthService{
-		loginFn: func(ctx context.Context, email, password string) (*domain.User, string, error) {
-			return &domain.User{ID: testUserID, Email: email, CreatedAt: time.Now()}, testValidToken, nil
-		},
-	}
-	body, _ := json.Marshal(map[string]string{"email": "user@example.com", "password": "password123"})
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", bytes.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	w := httptest.NewRecorder()
-
-	newTestRouterWithAuth(&mockURLService{}, authSvc).ServeHTTP(w, req)
-
-	if w.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d", w.Code)
-	}
-	cookies := w.Result().Cookies()
-	if len(cookies) != 1 || cookies[0].Name != "session" {
-		t.Fatalf("expected session cookie, got %+v", cookies)
-	}
-}
-
-func TestLogin_401_InvalidCredentials(t *testing.T) {
-	authSvc := &mockAuthService{
-		loginFn: func(ctx context.Context, email, password string) (*domain.User, string, error) {
-			return nil, "", domain.ErrInvalidCredentials
-		},
-	}
-	body, _ := json.Marshal(map[string]string{"email": "user@example.com", "password": "wrong"})
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", bytes.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	w := httptest.NewRecorder()
-
-	newTestRouterWithAuth(&mockURLService{}, authSvc).ServeHTTP(w, req)
-
-	if w.Code != http.StatusUnauthorized {
-		t.Fatalf("expected 401, got %d", w.Code)
-	}
-	var resp map[string]any
-	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
-		t.Fatalf("invalid JSON: %v", err)
-	}
-	if resp["code"] != "invalid_credentials" {
-		t.Fatalf("expected code invalid_credentials, got %v", resp["code"])
-	}
-}
-
-func TestLogout_204_ClearsSessionCookie(t *testing.T) {
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/logout", nil)
-	w := httptest.NewRecorder()
-
-	newTestRouterWithAuth(&mockURLService{}, &mockAuthService{}).ServeHTTP(w, req)
-
-	if w.Code != http.StatusNoContent {
-		t.Fatalf("expected 204, got %d", w.Code)
-	}
-	cookies := w.Result().Cookies()
-	if len(cookies) != 1 || cookies[0].MaxAge >= 0 {
-		t.Fatalf("expected an expiring session cookie, got %+v", cookies)
-	}
-}
-
-func TestMe_200_WithSession(t *testing.T) {
-	authSvc := &mockAuthService{
-		meFn: func(ctx context.Context, userID string) (*domain.User, error) {
-			return &domain.User{ID: userID, Email: "user@example.com", CreatedAt: time.Now()}, nil
-		},
-	}
-	req := withSession(httptest.NewRequest(http.MethodGet, "/api/v1/auth/me", nil))
-	w := httptest.NewRecorder()
-
-	newTestRouterWithAuth(&mockURLService{}, authSvc).ServeHTTP(w, req)
-
-	if w.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d", w.Code)
-	}
-	var resp map[string]any
-	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
-		t.Fatalf("invalid JSON: %v", err)
-	}
-	if resp["id"] != testUserID {
-		t.Fatalf("expected id %q, got %v", testUserID, resp["id"])
-	}
-}
-
-func TestMe_401_WithoutSession(t *testing.T) {
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/me", nil)
-	w := httptest.NewRecorder()
-
-	newTestRouterWithAuth(&mockURLService{}, &mockAuthService{}).ServeHTTP(w, req)
-
-	if w.Code != http.StatusUnauthorized {
-		t.Fatalf("expected 401, got %d", w.Code)
+	_, err := handler.NewOIDCVerifier(context.Background(), url, testAudience)
+	if err == nil {
+		t.Fatal("verifier created for an unreachable issuer")
 	}
 }

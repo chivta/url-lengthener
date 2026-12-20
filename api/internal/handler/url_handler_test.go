@@ -7,14 +7,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/arvlas/url-lengthener/api/internal/config"
 	"github.com/arvlas/url-lengthener/api/internal/domain"
 	"github.com/arvlas/url-lengthener/api/internal/handler"
 )
-
-const testValidToken = "valid-token"
-const testUserID = "test-user"
 
 type mockURLService struct {
 	shortenFn func(ctx context.Context, userID, originalURL, customSlug string, slugLength int) (*domain.URL, error)
@@ -51,59 +49,22 @@ func (m *mockURLService) Delete(ctx context.Context, slug string) error {
 	return nil
 }
 
-type mockAuthService struct {
-	registerFn   func(ctx context.Context, email, password string) (*domain.User, string, error)
-	loginFn      func(ctx context.Context, email, password string) (*domain.User, string, error)
-	meFn         func(ctx context.Context, userID string) (*domain.User, error)
-	parseTokenFn func(token string) (string, error)
-}
-
-func (m *mockAuthService) Register(ctx context.Context, email, password string) (*domain.User, string, error) {
-	if m.registerFn != nil {
-		return m.registerFn(ctx, email, password)
-	}
-	return nil, "", nil
-}
-
-func (m *mockAuthService) Login(ctx context.Context, email, password string) (*domain.User, string, error) {
-	if m.loginFn != nil {
-		return m.loginFn(ctx, email, password)
-	}
-	return nil, "", nil
-}
-
-func (m *mockAuthService) Me(ctx context.Context, userID string) (*domain.User, error) {
-	if m.meFn != nil {
-		return m.meFn(ctx, userID)
-	}
-	return nil, nil
-}
-
-func (m *mockAuthService) ParseToken(token string) (string, error) {
-	if m.parseTokenFn != nil {
-		return m.parseTokenFn(token)
-	}
-	if token == testValidToken {
-		return testUserID, nil
-	}
-	return "", domain.ErrUnauthorized
-}
-
 func newTestRouter(svc domain.URLService) http.Handler {
-	return newTestRouterWithAuth(svc, &mockAuthService{})
+	return newTestRouterWithUsers(svc, newFakeUsers())
 }
 
-func newTestRouterWithAuth(svc domain.URLService, authSvc domain.AuthService) http.Handler {
+func newTestRouterWithUsers(svc domain.URLService, users domain.UserRepository) http.Handler {
 	cfg := &config.Config{
 		AllowedOrigins: "*",
 		Environment:    "test",
 		Port:           "8080",
 	}
-	return handler.NewRouter(cfg, svc, authSvc)
+	return handler.NewRouter(cfg, svc, users, testIdP().verifier)
 }
 
 func withSession(req *http.Request) *http.Request {
-	req.AddCookie(&http.Cookie{Name: "session", Value: testValidToken})
+	p := testIdP()
+	req.Header.Set("Authorization", "Bearer "+p.sign(p.issuer, testAudience, testSubject, time.Now().Add(time.Hour)))
 	return req
 }
 
