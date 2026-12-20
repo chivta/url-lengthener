@@ -64,7 +64,7 @@ Per `docker-compose.yaml`, the dev API listens on **8084** (not 8080) and postgr
 | `ENVIRONMENT` | no | `development` | `production` sets gin release mode |
 | `LOG_LEVEL` | no | `info` | |
 
-Local dev values for the above are set directly in `docker-compose.yaml`, not `.env` — `.env`/`.env.example` only carry Cloudflare credentials (`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_KV_NAMESPACE_ID`) and the Zitadel ids (`ZITADEL_CLIENT_ID`, `ZITADEL_PROJECT_ID`).
+Local dev values for the above are set directly in `docker-compose.yaml`, not `.env` — `.env`/`.env.example` only carry the Zitadel ids (`ZITADEL_CLIENT_ID`, `ZITADEL_PROJECT_ID`).
 
 ## Go service
 
@@ -88,14 +88,6 @@ npm run typecheck                 # tsc --noEmit
 npm run lint                      # eslint src
 npm test -- --run                 # vitest, non-watch (matches CI)
 npx vitest run -t "test name"     # single test
-```
-
-## Cloudflare Worker
-
-```bash
-cd worker/worker
-npx wrangler dev          # local dev, default port 8787
-npm test                  # vitest (worker/worker/src/redirect.test.ts)
 ```
 
 ## Deploy
