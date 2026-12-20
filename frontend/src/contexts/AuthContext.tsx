@@ -1,13 +1,15 @@
 import { createContext, ReactNode, useContext, useEffect, useState } from 'react'
 import * as authApi from '../api/auth'
 import { User } from '../api/auth'
+import { auth } from '../lib/zitadelAuth'
 
 interface AuthContextValue {
   user: User | null
   loading: boolean
-  login: (email: string, password: string) => Promise<User>
-  register: (email: string, password: string) => Promise<User>
-  logout: () => Promise<void>
+  login: () => Promise<void>
+  register: () => Promise<void>
+  logout: () => void
+  handleCallback: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -16,32 +18,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
 
+  async function loadUser() {
+    const token = await auth.accessToken()
+    setUser(token ? await authApi.me().catch(() => null) : null)
+  }
+
   useEffect(() => {
-    authApi
-      .me()
-      .then(setUser)
-      .catch(() => setUser(null))
-      .finally(() => setLoading(false))
+    loadUser().finally(() => setLoading(false))
   }, [])
 
-  async function login(email: string, password: string) {
-    const u = await authApi.login(email, password)
-    setUser(u)
-    return u
+  async function handleCallback() {
+    await auth.handleCallback()
+    await loadUser()
   }
 
-  async function register(email: string, password: string) {
-    const u = await authApi.register(email, password)
-    setUser(u)
-    return u
-  }
-
-  async function logout() {
-    await authApi.logout()
-    setUser(null)
-  }
-
-  return <AuthContext.Provider value={{ user, loading, login, register, logout }}>{children}</AuthContext.Provider>
+  return (
+    <AuthContext.Provider
+      value={{
+        user,
+        loading,
+        login: () => auth.signIn(),
+        register: () => auth.signIn(true),
+        logout: () => auth.signOut(),
+        handleCallback,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  )
 }
 
 export function useAuth(): AuthContextValue {

@@ -1,3 +1,5 @@
+import { auth } from '../lib/zitadelAuth'
+
 const base = (import.meta.env.VITE_API_BASE_URL as string) || ''
 
 export interface URLRecord {
@@ -16,10 +18,15 @@ export interface LengthenRequest {
   slug_length?: number
 }
 
+export async function bearerHeaders(): Promise<Record<string, string>> {
+  const token = await auth.accessToken()
+  return token ? { Authorization: `Bearer ${token}` } : {}
+}
+
 export async function lengthenURL(req: LengthenRequest): Promise<URLRecord> {
   const res = await fetch(`${base}/api/v1/urls`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(await bearerHeaders()) },
     body: JSON.stringify(req),
   })
   if (!res.ok) {
