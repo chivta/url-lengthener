@@ -3,146 +3,101 @@ name: CD
 on:
   workflow_run:
     workflows: [CI]
-    types: [completed]
     branches: [main]
+    types: [completed]
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  REGISTRY: ghcr.io/chivta/url-lengthener
+  SHA: ${{ github.event.workflow_run.head_sha }}
 
 jobs:
-  detect-changes:
+  deploy:
     if: ${{ github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
-    outputs:
-      api_changed: ${{ steps.diff.outputs.api_changed }}
-      frontend_changed: ${{ steps.diff.outputs.frontend_changed }}
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: main
           fetch-depth: 0
 
-      - name: Compare against deployed image tags
-        id: diff
-        run: |
-          api_tag=$(awk '/name: url-lengthener-api/{f=1} f && /newTag:/{print $2; exit}' k8s/kustomization.yaml)
-          frontend_tag=$(awk '/name: url-lengthener-frontend/{f=1} f && /newTag:/{print $2; exit}' k8s/kustomization.yaml)
+      - name: Ensure main is at the CI-tested commit
+        run: test "$(git rev-parse HEAD)" = "$SHA"
 
-          changed() {
-            local deployed_tag="$1" path="$2"
-            if ! git rev-parse --verify --quiet "${deployed_tag}^{commit}" >/dev/null; then
-              echo true   # deployed tag not found locally (e.g. first deploy) - rebuild to be safe
-            elif git diff --quiet "$deployed_tag" HEAD -- "$path"; then
-              echo false
+      - name: Detect changed components
+        id: changes
+        run: |
+          for component in api frontend; do
+            deployed=$(grep -A2 "name: $REGISTRY/$component\$" k8s/kustomization.yaml | grep -oP '(?<=newTag: )\S+' || true)
+            if ! git cat-file -e "${deployed}^{commit}" 2>/dev/null || [ "$deployed" = "$SHA" ]; then
+              echo "$component=true" >> "$GITHUB_OUTPUT"
+            elif git diff --quiet "$deployed" "$SHA" -- "$component/"; then
+              echo "$component=false" >> "$GITHUB_OUTPUT"
             else
-              echo true
+              echo "$component=true" >> "$GITHUB_OUTPUT"
             fi
-          }
+          done
 
-          echo "api_changed=$(changed "$api_tag" api/)" >> "$GITHUB_OUTPUT"
-          echo "frontend_changed=$(changed "$frontend_tag" frontend/)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+        if: steps.changes.outputs.api == 'true' || steps.changes.outputs.frontend == 'true'
 
-      - name: Summary
-        run: |
-          echo "deployed api tag: $(awk '/name: url-lengthener-api/{f=1} f && /newTag:/{print $2; exit}' k8s/kustomization.yaml) -> api_changed=${{ steps.diff.outputs.api_changed }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "deployed frontend tag: $(awk '/name: url-lengthener-frontend/{f=1} f && /newTag:/{print $2; exit}' k8s/kustomization.yaml) -> frontend_changed=${{ steps.diff.outputs.frontend_changed }}" >> "$GITHUB_STEP_SUMMARY"
-
-  build-and-push:
-    needs: detect-changes
-    if: ${{ needs.detect-changes.outputs.api_changed == 'true' || needs.detect-changes.outputs.frontend_changed == 'true' }}
-    runs-on: ubuntu-latest
-    outputs:
-      api_built: ${{ needs.detect-changes.outputs.api_changed }}
-      frontend_built: ${{ needs.detect-changes.outputs.frontend_changed }}
-    permissions:
-      id-token: write
-      contents: write
-
-    steps:
-      - uses: actions/checkout@v6
+      - uses: docker/login-action@v3
+        if: steps.changes.outputs.api == 'true' || steps.changes.outputs.frontend == 'true'
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v6
+      - name: Build and push api
+        if: steps.changes.outputs.api == 'true'
+        uses: docker/build-push-action@v6
         with:
-          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
-          aws-region: eu-west-1
-
-      - name: Login to ECR
-        id: ecr
-        uses: aws-actions/amazon-ecr-login@v2
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
-      - name: Set deployment variables
-        id: vars
-        run: |
-          echo "image_tag=${{ github.event.workflow_run.head_sha }}" >> "$GITHUB_OUTPUT"
-          echo "vite_api_url=${{ secrets.VITE_API_BASE_URL_PROD }}" >> "$GITHUB_OUTPUT"
-
-      - name: Build and push API image
-        if: needs.detect-changes.outputs.api_changed == 'true'
-        uses: docker/build-push-action@v7
-        with:
-          context: api
-          target: prod
+          context: ./api
+          target: production
           push: true
-          tags: ${{ steps.ecr.outputs.registry }}/url-lengthener-api:${{ steps.vars.outputs.image_tag }}
+          tags: |
+            ${{ env.REGISTRY }}/api:latest
+            ${{ env.REGISTRY }}/api:${{ env.SHA }}
           cache-from: type=gha,scope=api
-          cache-to: type=gha,mode=max,scope=api
+          cache-to: type=gha,scope=api,mode=max
 
-      - name: Build and push frontend image
-        if: needs.detect-changes.outputs.frontend_changed == 'true'
-        uses: docker/build-push-action@v7
+      - name: Build and push frontend
+        if: steps.changes.outputs.frontend == 'true'
+        uses: docker/build-push-action@v6
         with:
-          context: frontend
-          target: prod
+          context: ./frontend
+          target: production
           push: true
-          build-args: |
-            VITE_API_BASE_URL=${{ steps.vars.outputs.vite_api_url }}
-          tags: ${{ steps.ecr.outputs.registry }}/url-lengthener-frontend:${{ steps.vars.outputs.image_tag }}
+          tags: |
+            ${{ env.REGISTRY }}/frontend:latest
+            ${{ env.REGISTRY }}/frontend:${{ env.SHA }}
           cache-from: type=gha,scope=frontend
-          cache-to: type=gha,mode=max,scope=frontend
+          cache-to: type=gha,scope=frontend,mode=max
 
-      - name: Update image tags in kustomization
-        env:
-          REGISTRY: ${{ steps.ecr.outputs.registry }}
-          IMAGE_TAG: ${{ steps.vars.outputs.image_tag }}
-          API_CHANGED: ${{ needs.detect-changes.outputs.api_changed }}
-          FRONTEND_CHANGED: ${{ needs.detect-changes.outputs.frontend_changed }}
+      - name: Set up Kustomize
+        if: steps.changes.outputs.api == 'true' || steps.changes.outputs.frontend == 'true'
+        uses: imranismail/setup-kustomize@v2
+
+      - name: Pin image tags
+        if: steps.changes.outputs.api == 'true' || steps.changes.outputs.frontend == 'true'
+        working-directory: k8s
         run: |
-          cd k8s
-          if command -v kustomize >/dev/null 2>&1; then
-            if [ "$API_CHANGED" = "true" ]; then
-              kustomize edit set image "url-lengthener-api=$REGISTRY/url-lengthener-api:$IMAGE_TAG"
-            fi
-            if [ "$FRONTEND_CHANGED" = "true" ]; then
-              kustomize edit set image "url-lengthener-frontend=$REGISTRY/url-lengthener-frontend:$IMAGE_TAG"
-            fi
-          else
-            if [ "$API_CHANGED" = "true" ]; then
-              sed -i \
-                -e "/name: url-lengthener-api/{n;n;s|newTag:.*|newTag: $IMAGE_TAG|}" \
-                -e "s|newName: .*url-lengthener-api|newName: $REGISTRY/url-lengthener-api|" \
-                kustomization.yaml
-            fi
-            if [ "$FRONTEND_CHANGED" = "true" ]; then
-              sed -i \
-                -e "/name: url-lengthener-frontend/{n;n;s|newTag:.*|newTag: $IMAGE_TAG|}" \
-                -e "s|newName: .*url-lengthener-frontend|newName: $REGISTRY/url-lengthener-frontend|" \
-                kustomization.yaml
-            fi
+          if [ "${{ steps.changes.outputs.api }}" = "true" ]; then
+            kustomize edit set image "$REGISTRY/api=$REGISTRY/api:$SHA"
+          fi
+          if [ "${{ steps.changes.outputs.frontend }}" = "true" ]; then
+            kustomize edit set image "$REGISTRY/frontend=$REGISTRY/frontend:$SHA"
           fi
 
-      - name: Commit and push updated manifest
-        env:
-          IMAGE_TAG: ${{ steps.vars.outputs.image_tag }}
-          BRANCH: ${{ github.event.workflow_run.head_branch }}
+      - name: Commit and push
         run: |
+          git diff --quiet && exit 0
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add k8s/kustomization.yaml
-          if ! git diff --staged --quiet; then
-            git commit -m "deploy: update image tags to $IMAGE_TAG [skip ci]"
-            git push origin "HEAD:refs/heads/$BRANCH"
-          fi
+          git commit -m "deploy: update images to $SHA"
+          git push origin HEAD:main
