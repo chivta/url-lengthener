@@ -52,6 +52,10 @@ Per `docker-compose.yaml`, the dev API listens on **8084** (not 8080) and postgr
 
 **Management vs redirect** — `GET /api/v1/urls/:slug` calls `svc.Get()` (no click tracking). `GET /:slug` calls `svc.Resolve()` (fires async click record + increment).
 
+**Auth** — JWT-in-httpOnly-cookie sessions (`api/internal/service/auth_service.go`, cookie named `session`, `SessionTTL` = 7 days). `POST /api/v1/auth/register` and `/login` hash passwords with bcrypt and set the cookie; `GET /api/v1/auth/me` and `POST /api/v1/urls` require it via `authMiddleware` (`api/internal/handler/middleware.go`), which populates `user_id` in the gin context from the parsed token. `GET /api/v1/urls/:slug`, `DELETE /api/v1/urls/:slug`, and the `GET /:slug` redirect stay public — only *creating* a lengthened URL requires login, since every `urls` row now has a mandatory `user_id` FK (`migrations/000004_create_users.up.sql`). This works without CORS credential headaches because `/api/*` is always same-origin from the browser's point of view — proxied by Vite in dev, by the same ingress host in prod — so cookies flow automatically; `corsMiddleware` still sets `Access-Control-Allow-Credentials` for completeness. `JWT_SECRET` must be 32+ chars, enforced at `config.Load()`.
+
+**Auth-gated shortening + pending-request flow** — the frontend never lets an anonymous shorten request reach the API silently failing; `URLForm.tsx` checks `useAuth().user` before submitting, and if absent, stashes the in-flight `{url, custom_slug, slug_length}` in `sessionStorage` (`frontend/src/lib/pendingRequest.ts`) and opens `AuthModal.tsx`. A `user`-keyed effect in `URLForm` re-reads and replays that pending request the moment `AuthContext`'s `user` becomes non-null (login or register), then clears it — this is what makes the URL "survive" the login/register round trip across modal close/reopen or a hard refresh.
+
 ## Environment variables
 
 | Variable | Required | Default | Notes |
@@ -59,8 +63,9 @@ Per `docker-compose.yaml`, the dev API listens on **8084** (not 8080) and postgr
 | `DATABASE_URL` | yes | — | postgres DSN |
 | `REDIS_URL` | yes | — | `redis://host:port`; only pinged, not yet used for caching |
 | `ALLOWED_ORIGINS` | yes | — | comma-separated CORS origins |
+| `JWT_SECRET` | yes | — | signs session cookies; rejected at startup if under 32 chars |
 | `PORT` | no | `8080` | overridden to `8084` in `docker-compose.yaml` for local dev |
-| `ENVIRONMENT` | no | `development` | `production` sets gin release mode |
+| `ENVIRONMENT` | no | `development` | `production` sets gin release mode (also gates the cookie's `Secure` flag) |
 | `LOG_LEVEL` | no | `info` | |
 
 Local dev values for the above are set directly in `docker-compose.yaml`, not `.env` — `.env`/`.env.example` only carry Cloudflare credentials (`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_KV_NAMESPACE_ID`).

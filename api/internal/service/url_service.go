@@ -20,7 +20,7 @@ func NewURLService(urlRepo domain.URLRepository, clickRepo domain.ClickRepositor
 	return &urlService{urlRepo: urlRepo, clickRepo: clickRepo}
 }
 
-func (s *urlService) Shorten(ctx context.Context, originalURL, customSlug string, slugLength int) (*domain.URL, error) {
+func (s *urlService) Shorten(ctx context.Context, userID, originalURL, customSlug string, slugLength int) (*domain.URL, error) {
 	err := validateURL(originalURL)
 	if err != nil {
 		return nil, domain.ErrInvalidURL
@@ -45,7 +45,7 @@ func (s *urlService) Shorten(ctx context.Context, originalURL, customSlug string
 		return nil, domain.ErrInvalidURL
 	}
 
-	u := &domain.URL{Slug: slug, OriginalURL: originalURL}
+	u := &domain.URL{Slug: slug, OriginalURL: originalURL, UserID: &userID}
 	err = s.urlRepo.Create(ctx, u)
 	if err != nil {
 		if errors.Is(err, domain.ErrSlugConflict) && customSlug == "" {

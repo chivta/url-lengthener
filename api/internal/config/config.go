@@ -6,6 +6,10 @@ import (
 	"strings"
 )
 
+// MinJWTSecretLength keeps a brute-forceable HS256 secret out of production —
+// enforced at startup so a weak secret fails loudly instead of silently.
+const MinJWTSecretLength = 32
+
 type Config struct {
 	DatabaseURL    string
 	RedisURL       string
@@ -13,6 +17,7 @@ type Config struct {
 	AllowedOrigins string
 	Environment    string
 	LogLevel       string
+	JWTSecret      string
 }
 
 func Load() (*Config, error) {
@@ -23,6 +28,7 @@ func Load() (*Config, error) {
 		AllowedOrigins: os.Getenv("ALLOWED_ORIGINS"),
 		Environment:    getEnvOrDefault("ENVIRONMENT", "development"),
 		LogLevel:       getEnvOrDefault("LOG_LEVEL", "info"),
+		JWTSecret:      os.Getenv("JWT_SECRET"),
 	}
 
 	var missing []string
@@ -35,8 +41,15 @@ func Load() (*Config, error) {
 	if cfg.AllowedOrigins == "" {
 		missing = append(missing, "ALLOWED_ORIGINS")
 	}
+	if cfg.JWTSecret == "" {
+		missing = append(missing, "JWT_SECRET")
+	}
 	if len(missing) > 0 {
 		return nil, fmt.Errorf("missing required env vars: %s", strings.Join(missing, ", "))
+	}
+
+	if len(cfg.JWTSecret) < MinJWTSecretLength {
+		return nil, fmt.Errorf("JWT_SECRET must be at least %d characters", MinJWTSecretLength)
 	}
 
 	return cfg, nil

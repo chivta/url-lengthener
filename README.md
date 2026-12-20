@@ -46,6 +46,7 @@ Starts api, frontend with hot reload in dev mode
 | `ALLOWED_ORIGINS` | auto | set by compose | Set in docker compose for dev |
 | `DATABASE_URL` | auto | set by compose | Set in docker compose for dev |
 | `REDIS_URL` | auto | set by compose | Set in docker compose for dev |
+| `JWT_SECRET` | auto | set by compose | Signs session cookies; must be 32+ chars; set in docker compose for dev |
 | `PORT` | auto | set by compose | Set in docker compose for dev |
 | `ENVIRONMENT` | auto | set by compose | `production` enables Gin release mode |
 | `LOG_LEVEL` | auto | set by compose | Set in docker compose for dev |

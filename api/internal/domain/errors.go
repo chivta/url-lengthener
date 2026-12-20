@@ -9,4 +9,11 @@ var (
 	ErrInvalidURL         = errors.New("invalid url")
 	ErrSlugLengthTooShort = errors.New("slug length too short")
 	ErrSlugLengthTooLong  = errors.New("slug length too long")
+
+	ErrUserNotFound       = errors.New("user not found")
+	ErrEmailTaken         = errors.New("email already registered")
+	ErrInvalidEmail       = errors.New("invalid email")
+	ErrInvalidPassword    = errors.New("invalid password")
+	ErrInvalidCredentials = errors.New("invalid credentials")
+	ErrUnauthorized       = errors.New("unauthorized")
 )

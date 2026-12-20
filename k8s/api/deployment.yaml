@@ -34,6 +34,11 @@ spec:
                 secretKeyRef:
                   name: url-lengthener-secrets
                   key: allowed-origins
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: url-lengthener-secrets
+                  key: jwt-secret
             - name: ENVIRONMENT
               value: production
             - name: PORT

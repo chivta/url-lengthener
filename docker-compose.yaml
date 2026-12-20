@@ -37,6 +37,7 @@ services:
       - PORT=8084
       - ENVIRONMENT=development
       - LOG_LEVEL=info
+      - JWT_SECRET=dev-only-secret-not-for-production-use-32b
     ports:
       - "8084:8084"
     volumes:

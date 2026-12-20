@@ -47,10 +47,12 @@ func (s *Server) Run(ctx context.Context) error {
 
 	urlRepo := repository.NewURLRepo(pool)
 	clickRepo := repository.NewClickRepo(pool)
+	userRepo := repository.NewUserRepo(pool)
 
 	svc := service.NewURLService(urlRepo, clickRepo)
+	authSvc := service.NewAuthService(userRepo, s.cfg.JWTSecret)
 
-	router := handler.NewRouter(s.cfg, svc)
+	router := handler.NewRouter(s.cfg, svc, authSvc)
 
 	srv := &http.Server{
 		Addr:         ":" + s.cfg.Port,

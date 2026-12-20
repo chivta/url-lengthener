@@ -41,6 +41,18 @@ func statusFor(err error) int {
 		return http.StatusUnprocessableEntity
 	case errors.Is(err, domain.ErrSlugLengthTooLong):
 		return http.StatusUnprocessableEntity
+	case errors.Is(err, domain.ErrUserNotFound):
+		return http.StatusNotFound
+	case errors.Is(err, domain.ErrEmailTaken):
+		return http.StatusConflict
+	case errors.Is(err, domain.ErrInvalidEmail):
+		return http.StatusUnprocessableEntity
+	case errors.Is(err, domain.ErrInvalidPassword):
+		return http.StatusUnprocessableEntity
+	case errors.Is(err, domain.ErrInvalidCredentials):
+		return http.StatusUnauthorized
+	case errors.Is(err, domain.ErrUnauthorized):
+		return http.StatusUnauthorized
 	default:
 		return http.StatusInternalServerError
 	}
@@ -60,6 +72,18 @@ func errorCode(err error) string {
 		return "slug_length_too_short"
 	case errors.Is(err, domain.ErrSlugLengthTooLong):
 		return "slug_length_too_long"
+	case errors.Is(err, domain.ErrUserNotFound):
+		return "user_not_found"
+	case errors.Is(err, domain.ErrEmailTaken):
+		return "email_taken"
+	case errors.Is(err, domain.ErrInvalidEmail):
+		return "invalid_email"
+	case errors.Is(err, domain.ErrInvalidPassword):
+		return "invalid_password"
+	case errors.Is(err, domain.ErrInvalidCredentials):
+		return "invalid_credentials"
+	case errors.Is(err, domain.ErrUnauthorized):
+		return "unauthorized"
 	default:
 		return "internal_error"
 	}

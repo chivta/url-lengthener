@@ -23,7 +23,8 @@ func (h *urlHandler) ShortenURL(c *gin.Context) {
 		writeError(c, domain.ErrInvalidURL)
 		return
 	}
-	u, err := h.svc.Shorten(c.Request.Context(), req.URL, req.CustomSlug, req.SlugLength)
+	userID := c.GetString(userIDContextKey)
+	u, err := h.svc.Shorten(c.Request.Context(), userID, req.URL, req.CustomSlug, req.SlugLength)
 	if err != nil {
 		writeError(c, err)
 		return

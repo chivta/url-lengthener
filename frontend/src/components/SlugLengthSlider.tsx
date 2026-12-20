@@ -6,10 +6,9 @@ interface Props {
   value: number
   minLength: number
   onChange: (length: number) => void
-  disabled?: boolean
 }
 
-export default function SlugLengthSlider({ value, minLength, onChange, disabled }: Props) {
+export default function SlugLengthSlider({ value, minLength, onChange }: Props) {
   const [showTooShortMessage, setShowTooShortMessage] = useState(false)
 
   function handleChange(e: ChangeEvent<HTMLInputElement>) {
@@ -33,7 +32,6 @@ export default function SlugLengthSlider({ value, minLength, onChange, disabled 
         min={1}
         max={MAX_SLUG_LENGTH}
         value={value}
-        disabled={disabled}
         onChange={handleChange}
         style={{ width: '100%' }}
       />
