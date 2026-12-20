@@ -36,6 +36,15 @@ export async function lengthenURL(req: LengthenRequest): Promise<URLRecord> {
   return res.json()
 }
 
+export async function listURLs(): Promise<URLRecord[]> {
+  const res = await fetch(`${base}/api/v1/urls`, { headers: await bearerHeaders() })
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}))
+    throw new APIError(res.status, (body as { code?: string }).code ?? 'internal_error')
+  }
+  return res.json()
+}
+
 export async function getURL(slug: string): Promise<URLRecord> {
   const res = await fetch(`${base}/api/v1/urls/${slug}`)
   if (!res.ok) {
@@ -46,7 +55,7 @@ export async function getURL(slug: string): Promise<URLRecord> {
 }
 
 export async function deleteURL(slug: string): Promise<void> {
-  const res = await fetch(`${base}/api/v1/urls/${slug}`, { method: 'DELETE' })
+  const res = await fetch(`${base}/api/v1/urls/${slug}`, { method: 'DELETE', headers: await bearerHeaders() })
   if (!res.ok) {
     const body = await res.json().catch(() => ({}))
     throw new APIError(res.status, (body as { code?: string }).code ?? 'internal_error')

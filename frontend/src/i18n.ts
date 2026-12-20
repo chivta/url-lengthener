@@ -15,6 +15,22 @@ const strings = {
     },
     submit: 'Lengthen',
   },
+  header: {
+    myLinks: 'Мої лінки',
+    logout: 'Вийти',
+  },
+  myLinks: {
+    title: 'Мої лінки',
+    empty: 'Ще немає лінків.',
+    clicks: 'Кліків',
+    created: 'Створено',
+    qr: 'QR',
+    delete: 'Видалити',
+    deleteConfirm: 'Видалити цей лінк?',
+  },
+  qr: {
+    tooLong: (length: number) => `Лінк завдовжки ${length} символів завеликий для QR-коду.`,
+  },
   result: {
     longUrl: 'Your long URL',
     copy: 'Copy',
@@ -44,7 +60,6 @@ const strings = {
   },
   redirect: {
     loading: 'Redirecting…',
-    notFound: 'This long URL does not exist.',
   },
 } as const
 

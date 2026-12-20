@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import strings from '../i18n'
 import { URLRecord } from '../api/urls'
+import ShortURLQR from './ShortURLQR'
 
 interface Props {
   record: URLRecord
@@ -28,6 +29,9 @@ export default function ResultCard({ record, baseURL = window.location.origin }:
         <button onClick={handleCopy} type="button">
           {copied ? strings.result.copied : strings.result.copy}
         </button>
+      </div>
+      <div style={{ marginTop: '0.75rem' }}>
+        <ShortURLQR url={longURL} />
       </div>
     </div>
   )
