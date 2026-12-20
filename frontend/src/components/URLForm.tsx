@@ -63,16 +63,17 @@ export default function URLForm({ onResult }: Props) {
 
   return (
     <>
-      <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-        <div>
-          <label style={{ display: 'block', marginBottom: '0.25rem' }}>{strings.form.url.label}</label>
+      <form onSubmit={handleSubmit} className="stack">
+        <div className="field">
+          <label htmlFor="url" className="field__label">{strings.form.url.label}</label>
           <input
+            id="url"
             type="url"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             placeholder={strings.form.url.placeholder}
             required
-            style={{ width: '100%', padding: '0.5rem', fontSize: '1rem', boxSizing: 'border-box' }}
+            className="input"
           />
         </div>
         {url && (
@@ -82,17 +83,17 @@ export default function URLForm({ onResult }: Props) {
           </>
         )}
         {error && (
-          <p style={{ color: 'red', margin: 0 }}>
+          <p className="error">
             {strings.error[error as keyof typeof strings.error] ?? strings.error.internal_error}
           </p>
         )}
         {url && (
-          <button type="submit" disabled={isPending}>
+          <button type="submit" className="btn" disabled={isPending}>
             {strings.form.submit}
           </button>
         )}
       </form>
-      {showAuthModal && <AuthModal onClose={() => setShowAuthModal(false)} />}
+      {showAuthModal && <AuthModal title={strings.auth.lengthen.title} text={strings.auth.lengthen.text} onClose={() => setShowAuthModal(false)} />}
     </>
   )
 }

@@ -23,23 +23,24 @@ export default function SlugLengthSlider({ value, minLength, onChange }: Props) 
   }
 
   return (
-    <div>
-      <label style={{ display: 'block', marginBottom: '0.25rem' }}>
+    <div className="field">
+      <label htmlFor="slug-length" className="field__label">
         {strings.form.slugLength.label}: {value}
       </label>
       <input
+        id="slug-length"
         type="range"
         min={1}
         max={MAX_SLUG_LENGTH}
         value={value}
         onChange={handleChange}
-        style={{ width: '100%' }}
+        className="range"
       />
-      <p style={{ fontSize: '0.85rem', color: '#666', margin: '0.25rem 0 0' }}>
+      <p className="muted small">
         {strings.form.slugLength.help}
       </p>
       {showTooShortMessage && (
-        <p style={{ color: 'red', margin: '0.25rem 0 0' }}>{strings.form.slugLength.tooShort(minLength)}</p>
+        <p className="error">{strings.form.slugLength.tooShort(minLength)}</p>
       )}
     </div>
   )

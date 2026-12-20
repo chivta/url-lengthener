@@ -2,6 +2,7 @@ import { useState } from 'react'
 import strings from '../i18n'
 import { URLRecord } from '../api/urls'
 import ShortURLQR from './ShortURLQR'
+import ExpandableText from './ExpandableText'
 
 interface Props {
   record: URLRecord
@@ -20,19 +21,15 @@ export default function ResultCard({ record, baseURL = window.location.origin }:
   }
 
   return (
-    <div style={{ padding: '1rem', border: '1px solid #ccc', borderRadius: '4px' }}>
-      <p style={{ margin: '0 0 0.5rem', fontWeight: 'bold' }}>{strings.result.longUrl}</p>
-      <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-        <a href={longURL} target="_blank" rel="noopener noreferrer" style={{ flex: 1, wordBreak: 'break-all' }}>
-          {longURL}
-        </a>
-        <button onClick={handleCopy} type="button">
+    <div className="card">
+      <p className="card__title">{strings.result.longUrl}</p>
+      <ExpandableText text={longURL} href={longURL} />
+      <div className="actions">
+        <button onClick={handleCopy} type="button" className="btn">
           {copied ? strings.result.copied : strings.result.copy}
         </button>
       </div>
-      <div style={{ marginTop: '0.75rem' }}>
-        <ShortURLQR url={longURL} />
-      </div>
+      <ShortURLQR url={longURL} />
     </div>
   )
 }

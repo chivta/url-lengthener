@@ -8,10 +8,12 @@ export default function LengthenPage() {
   const [result, setResult] = useState<URLRecord | null>(null)
 
   return (
-    <main style={{ maxWidth: 600, margin: '0 auto', padding: '2rem' }}>
+    <main className="container">
       <h1>{strings.app.title}</h1>
-      <URLForm onResult={setResult} />
-      {result && <div style={{ marginTop: '1.5rem' }}><ResultCard record={result} /></div>}
+      <div className="stack">
+        <URLForm onResult={setResult} />
+        {result && <ResultCard record={result} />}
+      </div>
     </main>
   )
 }

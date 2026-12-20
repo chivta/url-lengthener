@@ -10,7 +10,7 @@ export default function RedirectPage() {
   }, [slug])
 
   return (
-    <main style={{ maxWidth: 600, margin: '0 auto', padding: '2rem' }}>
+    <main className="container">
       <p>{strings.redirect.loading}</p>
     </main>
   )

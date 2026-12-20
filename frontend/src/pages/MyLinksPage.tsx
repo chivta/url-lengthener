@@ -4,6 +4,7 @@ import { URLRecord, deleteURL, listURLs } from '../api/urls'
 import { useAuth } from '../contexts/AuthContext'
 import AuthModal from '../components/AuthModal'
 import ShortURLQR from '../components/ShortURLQR'
+import ExpandableText from '../components/ExpandableText'
 
 const SLUG_PREVIEW_LENGTH = 40
 
@@ -19,7 +20,7 @@ export default function MyLinksPage() {
   }, [user])
 
   if (loading) return null
-  if (!user) return <AuthModal onClose={() => window.location.assign('/')} />
+  if (!user) return <AuthModal title={strings.auth.myLinks.title} text={strings.auth.myLinks.text} onClose={() => window.location.assign('/')} />
 
   function shortURL(slug: string) {
     return `${window.location.origin}/${slug}`
@@ -38,31 +39,34 @@ export default function MyLinksPage() {
   }
 
   return (
-    <main style={{ maxWidth: 800, margin: '0 auto', padding: '2rem' }}>
+    <main className="container container--wide">
       <h1>{strings.myLinks.title}</h1>
-      {links.length === 0 && <p>{strings.myLinks.empty}</p>}
-      <ul style={{ listStyle: 'none', padding: 0, display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+      {links.length === 0 && <p className="muted">{strings.myLinks.empty}</p>}
+      <ul className="links">
         {links.map((l) => (
-          <li key={l.slug} style={{ padding: '1rem', border: '1px solid #ccc', borderRadius: '4px' }}>
-            <a href={shortURL(l.slug)} target="_blank" rel="noopener noreferrer" style={{ wordBreak: 'break-all' }}>
-              {l.slug.length > SLUG_PREVIEW_LENGTH ? `${l.slug.slice(0, SLUG_PREVIEW_LENGTH)}…` : l.slug}
-            </a>
-            <p style={{ margin: '0.5rem 0', wordBreak: 'break-all' }}>{l.original_url}</p>
-            <p style={{ margin: '0 0 0.5rem', color: '#666' }}>
+          <li key={l.slug} className="card">
+            <ExpandableText
+              text={l.slug.length > SLUG_PREVIEW_LENGTH ? `${l.slug.slice(0, SLUG_PREVIEW_LENGTH)}…` : l.slug}
+              href={shortURL(l.slug)}
+            />
+            <div className="links__url muted">
+              <ExpandableText text={l.original_url} />
+            </div>
+            <p className="muted small">
               {strings.myLinks.clicks}: {l.click_count} · {strings.myLinks.created}: {new Date(l.created_at).toLocaleDateString()}
             </p>
-            <div style={{ display: 'flex', gap: '0.5rem' }}>
-              <button type="button" onClick={() => handleCopy(l.slug)}>
+            <div className="actions">
+              <button type="button" className="btn" onClick={() => handleCopy(l.slug)}>
                 {copiedSlug === l.slug ? strings.result.copied : strings.result.copy}
               </button>
-              <button type="button" onClick={() => setQrSlug(qrSlug === l.slug ? null : l.slug)}>
+              <button type="button" className="btn btn--secondary" onClick={() => setQrSlug(qrSlug === l.slug ? null : l.slug)}>
                 {strings.myLinks.qr}
               </button>
-              <button type="button" onClick={() => handleDelete(l.slug)}>
+              <button type="button" className="btn btn--danger" onClick={() => handleDelete(l.slug)}>
                 {strings.myLinks.delete}
               </button>
             </div>
-            {qrSlug === l.slug && <div style={{ marginTop: '0.5rem' }}><ShortURLQR url={shortURL(l.slug)} /></div>}
+            {qrSlug === l.slug && <ShortURLQR url={shortURL(l.slug)} />}
           </li>
         ))}
       </ul>

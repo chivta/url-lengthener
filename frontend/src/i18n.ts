@@ -35,10 +35,18 @@ const strings = {
     longUrl: 'Your long URL',
     copy: 'Copy',
     copied: 'Copied!',
+    expand: 'Показати все',
+    collapse: 'Згорнути',
   },
   auth: {
-    title: 'Log in to lengthen this URL',
-    holdNotice: "Your URL is saved — finish logging in and we'll lengthen it right away.",
+    lengthen: {
+      title: 'Log in to lengthen this URL',
+      text: "Your URL is saved — finish logging in and we'll lengthen it right away.",
+    },
+    myLinks: {
+      title: 'Увійдіть, щоб побачити свої лінки',
+      text: 'Лінки прив’язані до акаунта — увійдіть, і вони з’являться тут.',
+    },
     login: 'Увійти',
     register: 'Зареєструватися',
     cancel: 'Cancel',
@@ -47,6 +55,10 @@ const strings = {
     heading: "Where your link wouldn't fit in one text field",
     totalLength: (n: number) => `Your lengthened URL will be ${n} characters long.`,
     allFit: 'Fits everywhere we checked.',
+    status: {
+      splits: 'Розіб’ється на частини',
+      rejected: 'Відхилять',
+    },
   },
   error: {
     invalid_url: 'Please enter a valid URL starting with http:// or https://',
@@ -60,6 +72,11 @@ const strings = {
   },
   redirect: {
     loading: 'Redirecting…',
+  },
+  notFound: {
+    title: 'Лінк не знайдено',
+    text: 'Такого лінка немає: його могли видалити, або в адресі помилка.',
+    home: 'На головну',
   },
 } as const
 
