@@ -1,12 +1,15 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/arvlas/url-lengthener/api/internal/domain"
 )
+
+const notFoundPagePath = "/not-found"
 
 type urlHandler struct {
 	svc domain.URLService
@@ -62,6 +65,10 @@ func (h *urlHandler) DeleteURL(c *gin.Context) {
 
 func (h *urlHandler) RedirectURL(c *gin.Context) {
 	u, err := h.svc.Resolve(c.Request.Context(), c.Param("slug"))
+	if errors.Is(err, domain.ErrURLNotFound) {
+		c.Redirect(http.StatusFound, notFoundPagePath)
+		return
+	}
 	if err != nil {
 		writeError(c, err)
 		return

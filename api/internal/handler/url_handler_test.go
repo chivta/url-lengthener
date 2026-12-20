@@ -266,7 +266,7 @@ func TestRedirectURL_302(t *testing.T) {
 	}
 }
 
-func TestRedirectURL_404(t *testing.T) {
+func TestRedirectURL_NotFoundRedirects(t *testing.T) {
 	svc := &mockURLService{
 		resolveFn: func(ctx context.Context, slug string) (*domain.URL, error) {
 			return nil, domain.ErrURLNotFound
@@ -277,8 +277,11 @@ func TestRedirectURL_404(t *testing.T) {
 
 	newTestRouter(svc).ServeHTTP(w, req)
 
-	if w.Code != http.StatusNotFound {
-		t.Fatalf("expected 404, got %d", w.Code)
+	if w.Code != http.StatusFound {
+		t.Fatalf("expected 302, got %d", w.Code)
+	}
+	if loc := w.Header().Get("Location"); loc != "/not-found" {
+		t.Fatalf("expected Location /not-found, got %q", loc)
 	}
 }
 
