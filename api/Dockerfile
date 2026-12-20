@@ -11,7 +11,7 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
     go build -ldflags="-w -s" -o /api ./cmd/server/main.go
 
-FROM gcr.io/distroless/static:nonroot AS prod
+FROM gcr.io/distroless/static:nonroot AS production
 COPY --from=builder /api /api
 USER nonroot:nonroot
 ENTRYPOINT ["/api"]
