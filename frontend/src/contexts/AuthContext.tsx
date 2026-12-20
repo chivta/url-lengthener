@@ -1,7 +1,7 @@
 import { createContext, ReactNode, useContext, useEffect, useState } from 'react'
 import * as authApi from '../api/auth'
 import { User } from '../api/auth'
-import { auth } from '../lib/zitadelAuth'
+import { auth, saveReturnPath } from '../lib/zitadelAuth'
 
 interface AuthContextValue {
   user: User | null
@@ -37,8 +37,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         user,
         loading,
-        login: () => auth.signIn(),
-        register: () => auth.signIn(true),
+        login: () => {
+          saveReturnPath()
+          return auth.signIn()
+        },
+        register: () => {
+          saveReturnPath()
+          return auth.signIn(true)
+        },
         logout: () => auth.signOut(),
         handleCallback,
       }}

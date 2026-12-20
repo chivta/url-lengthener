@@ -8,6 +8,8 @@ import {
 
 const VERIFIER_KEY = 'pkce_verifier'
 const STATE_KEY = 'pkce_state'
+const RETURN_PATH_KEY = 'return_path'
+const DEFAULT_RETURN_PATH = '/'
 const ACCESS_TOKEN_KEY = 'access_token'
 const REFRESH_TOKEN_KEY = 'refresh_token'
 const EXPIRES_AT_KEY = 'access_token_expires_at'
@@ -19,6 +21,16 @@ const END_SESSION_PATH = '/oidc/v1/end_session'
 const REGISTER_PROMPT = 'create'
 const VERIFIER_BYTES = 32
 const STATE_BYTES = 16
+
+export function saveReturnPath(): void {
+  sessionStorage.setItem(RETURN_PATH_KEY, window.location.pathname + window.location.search)
+}
+
+export function consumeReturnPath(): string {
+  const path = sessionStorage.getItem(RETURN_PATH_KEY)
+  sessionStorage.removeItem(RETURN_PATH_KEY)
+  return path ?? DEFAULT_RETURN_PATH
+}
 
 export class TokenException extends Error {
   readonly error?: string
@@ -102,7 +114,7 @@ export class ZitadelAuth {
     this.location.assign(`${ZITADEL_ISSUER}${AUTHORIZE_PATH}?${query.toString()}`)
   }
 
-  // Exchanges the code in the callback URL and returns to the app root.
+  // Exchanges the code in the callback URL.
   async handleCallback(): Promise<boolean> {
     const params = new URLSearchParams(this.location.search)
     const code = params.get('code')
