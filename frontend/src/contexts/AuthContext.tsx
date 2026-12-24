@@ -7,7 +7,6 @@ interface AuthContextValue {
   user: User | null
   loading: boolean
   login: () => Promise<void>
-  register: () => Promise<void>
   logout: () => void
   handleCallback: () => Promise<void>
 }
@@ -40,10 +39,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         login: () => {
           saveReturnPath()
           return auth.signIn()
-        },
-        register: () => {
-          saveReturnPath()
-          return auth.signIn(true)
         },
         logout: () => auth.signOut(),
         handleCallback,

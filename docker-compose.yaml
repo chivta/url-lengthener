@@ -37,8 +37,8 @@ services:
       - PORT=8084
       - ENVIRONMENT=development
       - LOG_LEVEL=info
-      - OIDC_ISSUER=https://auth.chivtar.dev
-      - OIDC_AUDIENCE=${ZITADEL_PROJECT_ID}
+      - OIDC_ISSUER=https://auth.chivtar.dev/application/o/url-lengthener/
+      - OIDC_AUDIENCE=url-lengthener
     ports:
       - "8084:8084"
     volumes:
@@ -56,8 +56,6 @@ services:
     environment:
       - PORT=8084
       - VITE_API_BASE_URL=
-      - VITE_ZITADEL_CLIENT_ID=${ZITADEL_CLIENT_ID}
-      - VITE_ZITADEL_PROJECT_ID=${ZITADEL_PROJECT_ID}
     ports:
       - "5173:5173"
     volumes:

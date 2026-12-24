@@ -43,8 +43,8 @@ Starts api, frontend with hot reload in dev mode
 | `ALLOWED_ORIGINS` | auto | set by compose | Set in docker compose for dev |
 | `DATABASE_URL` | auto | set by compose | Set in docker compose for dev |
 | `REDIS_URL` | auto | set by compose | Set in docker compose for dev |
-| `OIDC_ISSUER` | yes | `https://auth.chivtar.dev` in compose | Zitadel issuer the API verifies bearer JWTs against |
-| `OIDC_AUDIENCE` | yes | `$ZITADEL_PROJECT_ID` in compose | Zitadel project id, must be in the token `aud` |
+| `OIDC_ISSUER` | yes | `https://auth.chivtar.dev/application/o/url-lengthener/` in compose | Authentik issuer the API verifies bearer JWTs against |
+| `OIDC_AUDIENCE` | yes | `url-lengthener` in compose | Authentik client id, must be in the token `aud` |
 | `PORT` | auto | set by compose | Set in docker compose for dev |
 | `ENVIRONMENT` | auto | set by compose | `production` enables Gin release mode |
 | `LOG_LEVEL` | auto | set by compose | Set in docker compose for dev |

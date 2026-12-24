@@ -1,6 +1,6 @@
 import { LengthenRequest } from '../api/urls'
 
-// Survives the login/register round trip (modal close/reopen, or a hard
+// Survives the login round trip (modal close/reopen, or a hard
 // refresh) so the URL the user pasted before being prompted to log in isn't lost.
 const STORAGE_KEY = 'lengthener:pendingRequest'
 

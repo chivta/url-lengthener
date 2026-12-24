@@ -1,9 +1,11 @@
 import {
+  OIDC_AUTHORIZE_URL,
   OIDC_CLIENT_ID,
-  OIDC_ISSUER,
+  OIDC_END_SESSION_URL,
   OIDC_POST_LOGOUT_REDIRECT_URI,
   OIDC_REDIRECT_URI,
   OIDC_SCOPES,
+  OIDC_TOKEN_URL,
 } from '../constants/auth'
 
 const VERIFIER_KEY = 'pkce_verifier'
@@ -12,13 +14,10 @@ const RETURN_PATH_KEY = 'return_path'
 const DEFAULT_RETURN_PATH = '/'
 const ACCESS_TOKEN_KEY = 'access_token'
 const REFRESH_TOKEN_KEY = 'refresh_token'
+const ID_TOKEN_KEY = 'id_token'
 const EXPIRES_AT_KEY = 'access_token_expires_at'
 const REFRESH_MARGIN_MS = 60_000
 const INVALID_GRANT = 'invalid_grant'
-const AUTHORIZE_PATH = '/oauth/v2/authorize'
-const TOKEN_PATH = '/oauth/v2/token'
-const END_SESSION_PATH = '/oidc/v1/end_session'
-const REGISTER_PROMPT = 'create'
 const VERIFIER_BYTES = 32
 const STATE_BYTES = 16
 
@@ -43,6 +42,7 @@ export class TokenException extends Error {
 interface Tokens {
   access: string
   refresh?: string
+  idToken?: string
   expiresAt: number
 }
 
@@ -82,6 +82,7 @@ export class OidcAuth {
   private readonly digest: (value: string) => Promise<ArrayBuffer>
   private access?: string
   private refresh?: string
+  private idToken?: string
   private expiresAt?: number
   private refreshing?: Promise<string | null>
 
@@ -96,7 +97,7 @@ export class OidcAuth {
     this.load()
   }
 
-  async signIn(register = false): Promise<void> {
+  async signIn(): Promise<void> {
     const verifier = base64Url(this.randomBytes(VERIFIER_BYTES))
     const state = base64Url(this.randomBytes(STATE_BYTES))
     this.storage.setItem(VERIFIER_KEY, verifier)
@@ -110,8 +111,7 @@ export class OidcAuth {
       code_challenge_method: 'S256',
       state,
     })
-    if (register) query.set('prompt', REGISTER_PROMPT)
-    this.location.assign(`${OIDC_ISSUER}${AUTHORIZE_PATH}?${query.toString()}`)
+    this.location.assign(`${OIDC_AUTHORIZE_URL}?${query.toString()}`)
   }
 
   // Exchanges the code in the callback URL.
@@ -150,17 +150,19 @@ export class OidcAuth {
   }
 
   signOut(): void {
+    const idToken = this.idToken!
     this.save({})
     const query = new URLSearchParams({
-      client_id: OIDC_CLIENT_ID,
+      id_token_hint: idToken,
       post_logout_redirect_uri: OIDC_POST_LOGOUT_REDIRECT_URI,
     })
-    this.location.assign(`${OIDC_ISSUER}${END_SESSION_PATH}?${query.toString()}`)
+    this.location.assign(`${OIDC_END_SESSION_URL}?${query.toString()}`)
   }
 
   private load(): void {
     this.access = this.storage.getItem(ACCESS_TOKEN_KEY) ?? undefined
     this.refresh = this.storage.getItem(REFRESH_TOKEN_KEY) ?? undefined
+    this.idToken = this.storage.getItem(ID_TOKEN_KEY) ?? undefined
     const expiry = this.storage.getItem(EXPIRES_AT_KEY)
     this.expiresAt = expiry === null ? undefined : Number(expiry)
   }
@@ -192,7 +194,7 @@ export class OidcAuth {
   }
 
   private async postToken(body: Record<string, string>): Promise<Tokens> {
-    const response = await this.fetcher(`${OIDC_ISSUER}${TOKEN_PATH}`, {
+    const response = await this.fetcher(OIDC_TOKEN_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams(body).toString(),
@@ -200,6 +202,7 @@ export class OidcAuth {
     const json = (await response.json()) as {
       access_token?: string
       refresh_token?: string
+      id_token?: string
       expires_in?: number
       error?: string
     }
@@ -207,6 +210,7 @@ export class OidcAuth {
     return {
       access: json.access_token!,
       refresh: json.refresh_token,
+      idToken: json.id_token,
       expiresAt: this.clock() + (json.expires_in ?? 0) * 1000,
     }
   }
@@ -214,9 +218,11 @@ export class OidcAuth {
   private save(tokens: Partial<Tokens>): void {
     this.access = tokens.access
     this.refresh = tokens.refresh
+    this.idToken = tokens.idToken
     this.expiresAt = tokens.expiresAt
     this.write(ACCESS_TOKEN_KEY, tokens.access)
     this.write(REFRESH_TOKEN_KEY, tokens.refresh)
+    this.write(ID_TOKEN_KEY, tokens.idToken)
     this.write(EXPIRES_AT_KEY, tokens.expiresAt?.toString())
   }
 

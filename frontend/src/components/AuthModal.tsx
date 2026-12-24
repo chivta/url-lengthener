@@ -8,7 +8,7 @@ interface Props {
 }
 
 export default function AuthModal({ title, text, onClose }: Props) {
-  const { login, register } = useAuth()
+  const { login } = useAuth()
 
   return (
     <div className="modal">
@@ -18,9 +18,6 @@ export default function AuthModal({ title, text, onClose }: Props) {
         <div className="modal__actions">
           <button type="button" className="btn" onClick={login}>
             {strings.auth.login}
-          </button>
-          <button type="button" className="btn btn--secondary" onClick={register}>
-            {strings.auth.register}
           </button>
         </div>
         <button type="button" className="btn btn--ghost modal__cancel" onClick={onClose}>

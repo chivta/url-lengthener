@@ -38,7 +38,7 @@ export default function URLForm({ onResult }: Props) {
     })
   }
 
-  // Once login/register completes, replay whatever was pending instead of
+  // Once login completes, replay whatever was pending instead of
   // making the user re-paste the URL they already typed.
   useEffect(() => {
     if (!user) return

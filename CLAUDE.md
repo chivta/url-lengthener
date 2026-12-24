@@ -18,7 +18,6 @@ k8s/          Kubernetes manifests (kustomize) — Flux target, image tags pinne
 ## Quick start
 
 ```bash
-cp .env.example .env          # Zitadel client/project ids; api/frontend/db vars are set in docker-compose.yaml
 make dev                      # docker-compose up: postgres + redis + api (air) + frontend (vite)
 ```
 
@@ -47,9 +46,9 @@ Per `docker-compose.yaml`, the dev API listens on **8084** (not 8080) and postgr
 
 **Management vs redirect** — `GET /api/v1/urls/:slug` calls `svc.Get()` (no click tracking). `GET /api/v1/r/:slug` calls `svc.Resolve()` (fires async click record + increment).
 
-**Auth** — Zitadel at `https://auth.chivtar.dev`. The SPA signs in with OIDC authorization code + PKCE (`frontend/src/lib/oidcAuth.ts`, constants in `frontend/src/constants/auth.ts`), keeps tokens in localStorage, refreshes via the refresh token, and sends the access token as `Authorization: Bearer`. The API verifies it as a JWT with go-oidc (`authMiddleware` in `api/internal/handler/middleware.go`; issuer = `OIDC_ISSUER`, `aud` must contain `OIDC_AUDIENCE` = the Zitadel project id, which Zitadel adds when the scope `urn:zitadel:iam:org:project:id:<id>:aud` is requested; JWKS refetches are throttled to one per minute). The token's `sub` maps to a local `users` row (`subject` column, find-or-create in `userRepo.GetOrCreateBySubject`) and `user_id` lands in the gin context. `GET /api/v1/auth/me`, `POST /api/v1/urls`, `GET /api/v1/urls` (the caller's links, newest first) and `DELETE /api/v1/urls/:slug` require it — delete only removes the caller's own URL, another user's slug returns 404 like a missing one; `GET /api/v1/urls/:slug` and the `GET /api/v1/r/:slug` redirect stay public — every `urls` row has a mandatory `user_id` FK (`migrations/000004_create_users.up.sql`). Login/register (`prompt=create`) are redirects to Zitadel returning to `/auth/callback` (`AuthCallbackPage`), which exchanges the code and goes back to the path saved in sessionStorage before the redirect (`saveReturnPath`/`consumeReturnPath` in `zitadelAuth.ts`, default `/`); logout is Zitadel `end_session` back to `/`. The frontend needs `VITE_ZITADEL_CLIENT_ID` and `VITE_ZITADEL_PROJECT_ID` (compose passes them from `ZITADEL_CLIENT_ID` / `ZITADEL_PROJECT_ID`).
+**Auth** — Authentik at `https://auth.chivtar.dev`, application `url-lengthener` (public OAuth2 provider, RS256). Sign-in is Google-only and Authentik enrolls new users automatically, so there is no separate register action. The SPA signs in with OIDC authorization code + PKCE (`frontend/src/lib/oidcAuth.ts`, endpoints and client id in `frontend/src/constants/auth.ts`), keeps tokens in localStorage, refreshes via the refresh token, and sends the access token as `Authorization: Bearer`. The API verifies it as a JWT with go-oidc (`authMiddleware` in `api/internal/handler/middleware.go`; issuer = `OIDC_ISSUER`, `aud` must contain `OIDC_AUDIENCE` = the client id; JWKS refetches are throttled to one per minute). The token's `sub` maps to a local `users` row (`subject` column, find-or-create in `userRepo.GetOrCreateBySubject`) and `user_id` lands in the gin context. `GET /api/v1/auth/me`, `POST /api/v1/urls`, `GET /api/v1/urls` (the caller's links, newest first) and `DELETE /api/v1/urls/:slug` require it — delete only removes the caller's own URL, another user's slug returns 404 like a missing one; `GET /api/v1/urls/:slug` and the `GET /api/v1/r/:slug` redirect stay public — every `urls` row has a mandatory `user_id` FK (`migrations/000004_create_users.up.sql`). Login is a redirect to Authentik returning to `/auth/callback` (`AuthCallbackPage`), which exchanges the code and goes back to the path saved in sessionStorage before the redirect (`saveReturnPath`/`consumeReturnPath` in `oidcAuth.ts`, default `/`); logout is Authentik end-session with the stored id_token as `id_token_hint`, back to `/`.
 
-**Auth-gated shortening + pending-request flow** — the frontend never lets an anonymous shorten request reach the API silently failing; `URLForm.tsx` checks `useAuth().user` before submitting, and if absent, stashes the in-flight `{url, custom_slug, slug_length}` in `sessionStorage` (`frontend/src/lib/pendingRequest.ts`) and opens `AuthModal.tsx` (Увійти / Зареєструватися buttons that redirect to Zitadel). A `user`-keyed effect in `URLForm` re-reads and replays that pending request the moment `AuthContext`'s `user` becomes non-null, then clears it — this is what makes the URL "survive" the full-page Zitadel round trip.
+**Auth-gated shortening + pending-request flow** — the frontend never lets an anonymous shorten request reach the API silently failing; `URLForm.tsx` checks `useAuth().user` before submitting, and if absent, stashes the in-flight `{url, custom_slug, slug_length}` in `sessionStorage` (`frontend/src/lib/pendingRequest.ts`) and opens `AuthModal.tsx` (an "Увійти через Google" button that redirects to Authentik). A `user`-keyed effect in `URLForm` re-reads and replays that pending request the moment `AuthContext`'s `user` becomes non-null, then clears it — this is what makes the URL "survive" the full-page Authentik round trip.
 
 ## Environment variables
 
@@ -58,13 +57,13 @@ Per `docker-compose.yaml`, the dev API listens on **8084** (not 8080) and postgr
 | `DATABASE_URL` | yes | — | postgres DSN |
 | `REDIS_URL` | yes | — | `redis://host:port`; only pinged, not yet used for caching |
 | `ALLOWED_ORIGINS` | yes | — | comma-separated CORS origins |
-| `OIDC_ISSUER` | yes | — | Zitadel issuer, `https://auth.chivtar.dev`; provider metadata is fetched at startup |
-| `OIDC_AUDIENCE` | yes | — | Zitadel project id; required in the access token's `aud` |
+| `OIDC_ISSUER` | yes | — | Authentik issuer, `https://auth.chivtar.dev/application/o/url-lengthener/` (trailing slash matters); provider metadata is fetched at startup |
+| `OIDC_AUDIENCE` | yes | — | Authentik client id; required in the access token's `aud` |
 | `PORT` | no | `8080` | overridden to `8084` in `docker-compose.yaml` for local dev |
 | `ENVIRONMENT` | no | `development` | `production` sets gin release mode |
 | `LOG_LEVEL` | no | `info` | |
 
-Local dev values for the above are set directly in `docker-compose.yaml`, not `.env` — `.env`/`.env.example` only carry the Zitadel ids (`ZITADEL_CLIENT_ID`, `ZITADEL_PROJECT_ID`).
+Local dev values for the above are set directly in `docker-compose.yaml`.
 
 ## Go service
 

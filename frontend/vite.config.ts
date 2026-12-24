@@ -15,6 +15,5 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test-setup.ts'],
     globals: true,
-    env: { VITE_ZITADEL_CLIENT_ID: 'test-client', VITE_ZITADEL_PROJECT_ID: 'test-project' },
   },
 })

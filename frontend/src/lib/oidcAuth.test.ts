@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import { OidcAuth } from './oidcAuth'
 import {
+  OIDC_AUTHORIZE_URL,
   OIDC_CLIENT_ID,
-  OIDC_ISSUER,
+  OIDC_END_SESSION_URL,
   OIDC_POST_LOGOUT_REDIRECT_URI,
   OIDC_REDIRECT_URI,
   OIDC_SCOPES,
@@ -35,7 +36,7 @@ const fixedRandom = (size: number) => new Uint8Array(size).fill(size === 32 ? 3 
 const fixedDigest = async () => new Uint8Array(32).buffer
 
 describe('OidcAuth', () => {
-  it('signIn redirects to the provider with PKCE and the project audience scope', async () => {
+  it('signIn redirects to the provider with PKCE', async () => {
     const storage = new MemoryStorage()
     const page = browser()
     const auth = new OidcAuth({
@@ -47,26 +48,12 @@ describe('OidcAuth', () => {
     })
     await auth.signIn()
     const url = new URL(page.assigned[0])
-    expect(`${url.origin}${url.pathname}`).toBe(`${OIDC_ISSUER}/oauth/v2/authorize`)
+    expect(`${url.origin}${url.pathname}`).toBe(OIDC_AUTHORIZE_URL)
     expect(url.searchParams.get('client_id')).toBe(OIDC_CLIENT_ID)
     expect(url.searchParams.get('redirect_uri')).toBe(OIDC_REDIRECT_URI)
     expect(url.searchParams.get('scope')).toBe(OIDC_SCOPES.join(' '))
     expect(url.searchParams.get('code_challenge_method')).toBe('S256')
     expect(url.searchParams.get('state')).toBe(storage.getItem('pkce_state'))
-    expect(url.searchParams.get('prompt')).toBeNull()
-  })
-
-  it('signIn(true) asks the provider to create an account', async () => {
-    const page = browser()
-    const auth = new OidcAuth({
-      storage: new MemoryStorage() as unknown as Storage,
-      location: page.location,
-      history: page.history,
-      randomBytes: fixedRandom,
-      digest: fixedDigest,
-    })
-    await auth.signIn(true)
-    expect(new URL(page.assigned[0]).searchParams.get('prompt')).toBe('create')
   })
 
   it('handleCallback exchanges a matching code and strips it from the URL', async () => {
@@ -82,7 +69,7 @@ describe('OidcAuth', () => {
       clock: () => 10_000,
       fetcher: async (input, init) => {
         requests.push(new Request(input, init))
-        return Response.json({ access_token: 'access', refresh_token: 'refresh', expires_in: 3600 })
+        return Response.json({ access_token: 'access', refresh_token: 'refresh', id_token: 'id', expires_in: 3600 })
       },
     })
     expect(await auth.handleCallback()).toBe(true)
@@ -90,6 +77,7 @@ describe('OidcAuth', () => {
     expect(new URLSearchParams(await requests[0].text()).get('code_verifier')).toBe('verifier')
     expect(page.replaced).toEqual(['/auth/callback'])
     expect(storage.getItem('access_token')).toBe('access')
+    expect(storage.getItem('id_token')).toBe('id')
     expect(storage.getItem('pkce_state')).toBeNull()
     expect(await auth.accessToken()).toBe('access')
   })
@@ -136,12 +124,14 @@ describe('OidcAuth', () => {
   it('signOut clears tokens and ends the the provider session', () => {
     const storage = new MemoryStorage()
     storage.setItem('access_token', 'old')
+    storage.setItem('id_token', 'id')
     const page = browser()
     const auth = new OidcAuth({ storage: storage as unknown as Storage, location: page.location, history: page.history })
     auth.signOut()
     expect(storage.getItem('access_token')).toBeNull()
     const url = new URL(page.assigned[0])
-    expect(url.pathname).toBe('/oidc/v1/end_session')
+    expect(`${url.origin}${url.pathname}`).toBe(OIDC_END_SESSION_URL)
+    expect(url.searchParams.get('id_token_hint')).toBe('id')
     expect(url.searchParams.get('post_logout_redirect_uri')).toBe(OIDC_POST_LOGOUT_REDIRECT_URI)
   })
 })
