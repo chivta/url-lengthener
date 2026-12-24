@@ -41,6 +41,10 @@ spec:
               value: "8080"
             - name: LOG_LEVEL
               value: info
+            - name: OIDC_ISSUER
+              value: https://auth.chivtar.dev/application/o/url-lengthener/
+            - name: OIDC_AUDIENCE
+              value: url-lengthener
             - name: ALLOWED_ORIGINS
               value: https://yet-another-overengineered-url-shortener-learning.project-except-its-actually-lengthening-urls-this-time-so-the.domain-has-to-be-255-symbols-in-total-and.reach-rfc2181-domain-name-length-limit.confusing-anyone-who-encounters-this-saas-online.chivtar.dev
           resources:
