@@ -12,6 +12,8 @@ spec:
       app: frontend
   template:
     metadata:
+      annotations:
+        kubectl.kubernetes.io/restartedAt: "2026-12-24T20:04:34Z"
       labels:
         app: frontend
     spec:
