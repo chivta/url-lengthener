@@ -1,4 +1,4 @@
-import { auth } from '../lib/zitadelAuth'
+import { auth } from '../lib/oidcAuth'
 
 const base = (import.meta.env.VITE_API_BASE_URL as string) || ''
 

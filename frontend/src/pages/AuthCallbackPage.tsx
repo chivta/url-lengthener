@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
-import { consumeReturnPath } from '../lib/zitadelAuth'
+import { consumeReturnPath } from '../lib/oidcAuth'
 
 export default function AuthCallbackPage() {
   const { handleCallback } = useAuth()

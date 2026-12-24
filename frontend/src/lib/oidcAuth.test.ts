@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest'
-import { ZitadelAuth } from './zitadelAuth'
+import { OidcAuth } from './oidcAuth'
 import {
-  ZITADEL_CLIENT_ID,
-  ZITADEL_ISSUER,
-  ZITADEL_POST_LOGOUT_REDIRECT_URI,
-  ZITADEL_REDIRECT_URI,
-  ZITADEL_SCOPES,
+  OIDC_CLIENT_ID,
+  OIDC_ISSUER,
+  OIDC_POST_LOGOUT_REDIRECT_URI,
+  OIDC_REDIRECT_URI,
+  OIDC_SCOPES,
 } from '../constants/auth'
 
 class MemoryStorage {
@@ -34,11 +34,11 @@ function browser(search = '') {
 const fixedRandom = (size: number) => new Uint8Array(size).fill(size === 32 ? 3 : 7)
 const fixedDigest = async () => new Uint8Array(32).buffer
 
-describe('ZitadelAuth', () => {
-  it('signIn redirects to Zitadel with PKCE and the project audience scope', async () => {
+describe('OidcAuth', () => {
+  it('signIn redirects to the provider with PKCE and the project audience scope', async () => {
     const storage = new MemoryStorage()
     const page = browser()
-    const auth = new ZitadelAuth({
+    const auth = new OidcAuth({
       storage: storage as unknown as Storage,
       location: page.location,
       history: page.history,
@@ -47,18 +47,18 @@ describe('ZitadelAuth', () => {
     })
     await auth.signIn()
     const url = new URL(page.assigned[0])
-    expect(`${url.origin}${url.pathname}`).toBe(`${ZITADEL_ISSUER}/oauth/v2/authorize`)
-    expect(url.searchParams.get('client_id')).toBe(ZITADEL_CLIENT_ID)
-    expect(url.searchParams.get('redirect_uri')).toBe(ZITADEL_REDIRECT_URI)
-    expect(url.searchParams.get('scope')).toBe(ZITADEL_SCOPES.join(' '))
+    expect(`${url.origin}${url.pathname}`).toBe(`${OIDC_ISSUER}/oauth/v2/authorize`)
+    expect(url.searchParams.get('client_id')).toBe(OIDC_CLIENT_ID)
+    expect(url.searchParams.get('redirect_uri')).toBe(OIDC_REDIRECT_URI)
+    expect(url.searchParams.get('scope')).toBe(OIDC_SCOPES.join(' '))
     expect(url.searchParams.get('code_challenge_method')).toBe('S256')
     expect(url.searchParams.get('state')).toBe(storage.getItem('pkce_state'))
     expect(url.searchParams.get('prompt')).toBeNull()
   })
 
-  it('signIn(true) asks Zitadel to create an account', async () => {
+  it('signIn(true) asks the provider to create an account', async () => {
     const page = browser()
-    const auth = new ZitadelAuth({
+    const auth = new OidcAuth({
       storage: new MemoryStorage() as unknown as Storage,
       location: page.location,
       history: page.history,
@@ -75,7 +75,7 @@ describe('ZitadelAuth', () => {
     storage.setItem('pkce_state', 'state')
     const page = browser('?code=abc&state=state')
     const requests: Request[] = []
-    const auth = new ZitadelAuth({
+    const auth = new OidcAuth({
       storage: storage as unknown as Storage,
       location: page.location,
       history: page.history,
@@ -94,13 +94,13 @@ describe('ZitadelAuth', () => {
     expect(await auth.accessToken()).toBe('access')
   })
 
-  it('mismatched state never contacts Zitadel', async () => {
+  it('mismatched state never contacts the provider', async () => {
     const storage = new MemoryStorage()
     storage.setItem('pkce_verifier', 'verifier')
     storage.setItem('pkce_state', 'expected')
     const page = browser('?code=abc&state=other')
     let requests = 0
-    const auth = new ZitadelAuth({
+    const auth = new OidcAuth({
       storage: storage as unknown as Storage,
       location: page.location,
       history: page.history,
@@ -119,7 +119,7 @@ describe('ZitadelAuth', () => {
     storage.setItem('refresh_token', 'refresh')
     storage.setItem('access_token_expires_at', '1000')
     let requests = 0
-    const auth = new ZitadelAuth({
+    const auth = new OidcAuth({
       storage: storage as unknown as Storage,
       clock: () => 10_000,
       fetcher: async () => {
@@ -133,15 +133,15 @@ describe('ZitadelAuth', () => {
     expect(storage.getItem('refresh_token')).toBe('refresh')
   })
 
-  it('signOut clears tokens and ends the Zitadel session', () => {
+  it('signOut clears tokens and ends the the provider session', () => {
     const storage = new MemoryStorage()
     storage.setItem('access_token', 'old')
     const page = browser()
-    const auth = new ZitadelAuth({ storage: storage as unknown as Storage, location: page.location, history: page.history })
+    const auth = new OidcAuth({ storage: storage as unknown as Storage, location: page.location, history: page.history })
     auth.signOut()
     expect(storage.getItem('access_token')).toBeNull()
     const url = new URL(page.assigned[0])
     expect(url.pathname).toBe('/oidc/v1/end_session')
-    expect(url.searchParams.get('post_logout_redirect_uri')).toBe(ZITADEL_POST_LOGOUT_REDIRECT_URI)
+    expect(url.searchParams.get('post_logout_redirect_uri')).toBe(OIDC_POST_LOGOUT_REDIRECT_URI)
   })
 })

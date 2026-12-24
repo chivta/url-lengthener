@@ -1,7 +1,7 @@
 import { createContext, ReactNode, useContext, useEffect, useState } from 'react'
 import * as authApi from '../api/auth'
 import { User } from '../api/auth'
-import { auth, saveReturnPath } from '../lib/zitadelAuth'
+import { auth, saveReturnPath } from '../lib/oidcAuth'
 
 interface AuthContextValue {
   user: User | null

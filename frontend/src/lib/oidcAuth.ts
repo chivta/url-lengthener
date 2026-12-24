@@ -1,9 +1,9 @@
 import {
-  ZITADEL_CLIENT_ID,
-  ZITADEL_ISSUER,
-  ZITADEL_POST_LOGOUT_REDIRECT_URI,
-  ZITADEL_REDIRECT_URI,
-  ZITADEL_SCOPES,
+  OIDC_CLIENT_ID,
+  OIDC_ISSUER,
+  OIDC_POST_LOGOUT_REDIRECT_URI,
+  OIDC_REDIRECT_URI,
+  OIDC_SCOPES,
 } from '../constants/auth'
 
 const VERIFIER_KEY = 'pkce_verifier'
@@ -72,7 +72,7 @@ async function sha256(value: string): Promise<ArrayBuffer> {
   return globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))
 }
 
-export class ZitadelAuth {
+export class OidcAuth {
   private readonly storage: Storage
   private readonly location: Location
   private readonly history: History
@@ -103,15 +103,15 @@ export class ZitadelAuth {
     this.storage.setItem(STATE_KEY, state)
     const query = new URLSearchParams({
       response_type: 'code',
-      client_id: ZITADEL_CLIENT_ID,
-      redirect_uri: ZITADEL_REDIRECT_URI,
-      scope: ZITADEL_SCOPES.join(' '),
+      client_id: OIDC_CLIENT_ID,
+      redirect_uri: OIDC_REDIRECT_URI,
+      scope: OIDC_SCOPES.join(' '),
       code_challenge: base64Url(new Uint8Array(await this.digest(verifier))),
       code_challenge_method: 'S256',
       state,
     })
     if (register) query.set('prompt', REGISTER_PROMPT)
-    this.location.assign(`${ZITADEL_ISSUER}${AUTHORIZE_PATH}?${query.toString()}`)
+    this.location.assign(`${OIDC_ISSUER}${AUTHORIZE_PATH}?${query.toString()}`)
   }
 
   // Exchanges the code in the callback URL.
@@ -128,8 +128,8 @@ export class ZitadelAuth {
       const tokens = await this.postToken({
         grant_type: 'authorization_code',
         code,
-        redirect_uri: ZITADEL_REDIRECT_URI,
-        client_id: ZITADEL_CLIENT_ID,
+        redirect_uri: OIDC_REDIRECT_URI,
+        client_id: OIDC_CLIENT_ID,
         code_verifier: verifier,
       })
       this.save(tokens)
@@ -152,10 +152,10 @@ export class ZitadelAuth {
   signOut(): void {
     this.save({})
     const query = new URLSearchParams({
-      client_id: ZITADEL_CLIENT_ID,
-      post_logout_redirect_uri: ZITADEL_POST_LOGOUT_REDIRECT_URI,
+      client_id: OIDC_CLIENT_ID,
+      post_logout_redirect_uri: OIDC_POST_LOGOUT_REDIRECT_URI,
     })
-    this.location.assign(`${ZITADEL_ISSUER}${END_SESSION_PATH}?${query.toString()}`)
+    this.location.assign(`${OIDC_ISSUER}${END_SESSION_PATH}?${query.toString()}`)
   }
 
   private load(): void {
@@ -175,7 +175,7 @@ export class ZitadelAuth {
       const tokens = await this.postToken({
         grant_type: 'refresh_token',
         refresh_token: oldRefresh,
-        client_id: ZITADEL_CLIENT_ID,
+        client_id: OIDC_CLIENT_ID,
       })
       this.save({ ...tokens, refresh: tokens.refresh ?? oldRefresh })
       return this.access ?? null
@@ -192,7 +192,7 @@ export class ZitadelAuth {
   }
 
   private async postToken(body: Record<string, string>): Promise<Tokens> {
-    const response = await this.fetcher(`${ZITADEL_ISSUER}${TOKEN_PATH}`, {
+    const response = await this.fetcher(`${OIDC_ISSUER}${TOKEN_PATH}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams(body).toString(),
@@ -226,4 +226,4 @@ export class ZitadelAuth {
   }
 }
 
-export const auth = new ZitadelAuth()
+export const auth = new OidcAuth()

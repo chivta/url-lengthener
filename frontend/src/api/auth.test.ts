@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { me } from './auth'
 import { APIError } from './urls'
-import { auth } from '../lib/zitadelAuth'
+import { auth } from '../lib/oidcAuth'
 
 function mockFetch(status: number, body: unknown) {
   return vi.fn().mockResolvedValue({
